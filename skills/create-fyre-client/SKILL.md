@@ -83,7 +83,7 @@ In `<bridge-module>` (`SPEC.md` §3.4 & §4):
 Implement every normative runtime component:
 
 1. **Boot-Time `DialectManifest` Registration (`SPEC.md` §3):**
-   - Publish the complete `DialectManifest` (`dialect`, `content_type`, `vss_media_type`, every built-in & custom `ElementDefinitionSpec`, `modifiers`, `native_functions`, `capability_ids`) before creating/navigating tabs, and atomically re-publish on post-boot registrations.
+   - Register all built-in and custom elements, modifiers, native functions, and capabilities before `engine.start()`, and publish the immutable boot-time `DialectManifest` (`dialect`, `content_type`, `vss_media_type`, every built-in & custom `ElementDefinitionSpec`, `modifiers`, `native_functions`, `capability_ids`) before creating or navigating tabs.
    - Enforce the Case-Sensitivity Rule: reject ONLY the 8 exact lowercase envelope tags (`vml`, `head`, `body`, `script`, `style`, `link`, `title`, `meta`); accept PascalCase `<Link>` and `<Title>` as valid dialect elements.
 2. **`FyreNodeStore` & `FyreNode` (`SPEC.md` §4):**
    - Apply all 13 `RenderOp`s atomically (`sequence == 0` rejected, `u64::MAX -> 1` wraparound, sequence-gap `FYRE-BRIDGE-001` -> automatic `requestResync`), iterative DFS teardown (depth >= 2,000), `handleMemoryPressure` + `shrinkIfNeeded()`, and `flushStorage()`.
