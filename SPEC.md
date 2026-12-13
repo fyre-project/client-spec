@@ -43,7 +43,7 @@ The key words `MUST`, `MUST NOT`, `REQUIRED`, `SHALL`, `SHALL NOT`, `SHOULD`, `S
    - [3.2 Content-Type Classification & Case-Preserving XML/VML Parsing in Crane](#32-content-type-classification--case-preserving-xmlvml-parsing-in-crane)
    - [3.3 Dialect-Scoped `CustomElementRegistry` Semantics](#33-dialect-scoped-customelementregistry-semantics)
    - [3.4 Normative `DialectManifest` Schema, C ABI & `FYRE_WIRE_V1` Binary Format](#34-normative-dialectmanifest-schema-c-abi--fyre_wire_v1-binary-format)
-   - [3.5 Dynamic Post-Boot Registration & Element Upgrade](#35-dynamic-post-boot-registration--element-upgrade)
+   - [3.5 Boot-Time Immutability & Pre-Start Registration Contract](#35-boot-time-immutability--pre-start-registration-contract)
    - [3.6 Layout & Geometry Coupling (`platform-protocol.md` §6.9)](#36-layout--geometry-coupling-platform-protocolmd-69)
 4. [Engine, Session, Tree Store & Wire Bridge API](#4-engine-session-tree-store--wire-bridge-api)
    - [4.1 Core Runtime Object Contracts](#41-core-runtime-object-contracts)
@@ -461,18 +461,15 @@ ElementDefinitionSpec :=
 
 **Duplicate Tag Precedence:** If a manifest contains multiple `ElementDefinitionSpec` entries with the **same exact** `tag_name`, the **latest** entry wins in exact `lookup(name)` (supporting app-level overrides of built-in elements). In the O(1) ASCII case-insensitive `suggest(name)` index, the **first** canonical casing wins when distinct-cased tags exist (e.g., `"CustomInput"` before `"custominput"`).
 
-### 3.5 Dynamic Post-Boot Registration & Element Upgrade
+### 3.5 Boot-Time Immutability & Pre-Start Registration Contract
 
-Apps frequently register custom views, modifiers, native functions, or opt-in capabilities *after* `FyreEngine` has already booted (e.g., lazy feature modules or plugin loading). When any of `registerView(...)`, `registerModifier(...)`, `registerFunction(...)`, or `registerCapability(...)` is called post-boot:
+Native Fyre clients are compiled binaries: adding new native UI views, native modifiers, or compiled OS capability bridges requires compiling and shipping a client build rather than hot-reloading code at runtime. Consequently, the dialect vocabulary is **fixed at boot time**:
 
-1. `FyreElementRegistry` updates its local registry, increments its atomic `modifierGeneration` counter (for modifier changes), and constructs an updated `DialectManifest`.
-2. `FyreEngine` atomically re-publishes the updated `DialectManifest` via `registerDialectManifest(manifest)` (and updates `DialectCapabilities` if elements/modifiers changed).
-3. Inside the host (`crane-mock` / Crane):
-   - The manifest's `capability_ids` are merged into the host's active capability set.
-   - The active `DialectCustomElementRegistry` is swapped atomically under refcounted ownership (`RegistryBox`).
-   - `capabilities_version` increments and the memoized `@supports` cache is cleared.
-   - After releasing internal locks, the host recomputes VSS styles across all active VSS tabs in sorted `TabID` order, emitting incremental `RenderCommit` style updates if any `@supports (...)` branch changed truth value.
-   - In real Crane, newly registered element definitions additionally enqueue custom element upgrade reactions (`html.upgrade.enqueueCandidates`) on all live documents associated with that dialect-scoped registry, upgrading any previously unknown nodes in shadow-including tree order without reloading the page.
+1. **Register Before `start()`:** All built-in and host-application custom views (`registerView`), custom modifiers (`registerModifier`), native functions (`registerFunction`), and capability providers (`registerCapability`) MUST be registered on `FyreElementRegistry` **before** calling `FyreEngine.start()`.
+2. **Single Atomic Publication at Boot:** During `FyreEngine.start()`, before creating any tabs or parsing any VML/VSS documents, the client constructs its complete `DialectManifest` and publishes it once via `registerDialectManifest(manifest)` (alongside `setDialectCapabilities(...)`).
+3. **Immutable Browser-Lifetime Registry:** Once `FyreEngine.start()` completes, the dialect's Custom Element definitions and modifier vocabulary are **immutable for the lifetime of that browser/engine instance**.
+   - In real Crane, this lets `crane_browser_t` freeze its dialect-scoped `CustomElementRegistry` and `@supports` capability table once at boot — eliminating mid-session `enqueueCandidates` upgrade storms, cross-tab style invalidation races, and dynamic lock contention.
+   - *(Test Harness Note: `crane-mock` accepts subsequent `registerDialectManifest` calls with atomic refcounted `RegistryBox` replacement strictly for unit test harnesses verifying multiple dialect configurations; conformant production clients MUST NOT rely on hot-reloading views or modifiers after `start()`.)*
 
 ### 3.6 Layout & Geometry Coupling (`platform-protocol.md` §6.9)
 
@@ -738,7 +735,7 @@ typedef bool (*crane_supports_probe_fn)(void *ctx, crane_bytes_t modifier_statem
 **Normative Probe Contract:**
 1. **Lock-Free & Pure:** The callback MAY be invoked from any Crane engine thread during VSS stylesheet evaluation. It MUST NOT acquire UI-thread locks, MUST NOT call back into `crane_mock_host_*`, MUST NOT mutate DOM/view state, and MUST NOT emit user-facing warnings for intentionally probed unsupported modifiers.
 2. **Exact Truth Semantics:** Return `true` **if and only if** the client's `ModifierParser` both recognizes the modifier name AND can validly parse and natively execute that exact signature on the current platform & OS version (never returning `true` for a stub/no-op fallback).
-3. **Engine Memoization & Invalidation:** Crane / `crane-mock` memoizes probe results per `(capabilities_version, normalized_query)`. Whenever the client registers a new custom modifier or updates `DialectManifest` / `DialectCapabilities`, the host increments `capabilities_version`, clears its `@supports` memoization cache, and recomputes active VSS tabs (§3.5).
+3. **Engine Memoization:** Crane / `crane-mock` memoizes probe results per `(capabilities_version, normalized_query)` against the boot-time immutable `DialectManifest` / `DialectCapabilities` (§3.5). (In test harnesses that replace the mock manifest, incrementing `capabilities_version` clears the memoization cache.)
 
 ---
 
@@ -750,9 +747,9 @@ A core promise of Fyre is that applications can extend any native client with pr
 
 Every client MUST allow host applications to register custom native UI views on `FyreElementRegistry` (and forward convenience wrappers on `FyreEngine`):
 
-1. **Exact PascalCase Registration & Manifest Sync:** Registering a custom view accepts the exact case-sensitive `tagName`, an optional `ElementDescriptor` (carrying `observedAttributes`, `formAssociated`, `controlStateSchema`, `defaultAriaRole`, `templateSlots`, `contextSpecificModifiers`, `jsProperties`, `jsMethods`, `dispatchedEvents`), and a native builder/renderer closure. Registration MUST reject reserved lowercase envelope tags (§3.2) and MUST atomically re-publish the updated `DialectManifest` to the engine host (§3.5).
+1. **Exact PascalCase Registration & Boot Manifest Inclusion:** Registering a custom view accepts the exact case-sensitive `tagName`, an optional `ElementDescriptor` (carrying `observedAttributes`, `formAssociated`, `controlStateSchema`, `defaultAriaRole`, `templateSlots`, `contextSpecificModifiers`, `jsProperties`, `jsMethods`, `dispatchedEvents`), and a native builder/renderer closure. Registration MUST occur before `FyreEngine.start()` (§3.5), MUST reject reserved lowercase envelope tags (§3.2), and MUST be included in the boot-time `DialectManifest` published to the engine host.
 2. **Fault Isolation (`FYRE-VIEW-001`):** Throwing/panicking view builders MUST be caught at the node boundary and isolated (`FYRE-VIEW-001`).
-3. **Override & Unregistration:** Re-registering an existing tag name replaces the active builder (latest wins); unregistering restores graceful `FYRE-TAG-001` fallback and refreshes `DialectManifest`.
+3. **Pre-Boot Override:** Re-registering an existing tag name before `start()` replaces the active builder (latest wins), allowing applications to override built-in views cleanly before the dialect manifest is frozen at boot.
 
 #### Verified Cross-Language Reference Signatures
 
@@ -770,7 +767,7 @@ Every client MUST allow applications to register custom native modifiers usable 
 
 1. **LIFO Override & Fallback:** Multiple handlers registered for the same modifier name MUST evaluate in **LIFO order** (most recently registered handler first). If an override handler rejects a call's arguments (parse/type mismatch), evaluation SHOULD fall back to the next handler in the stack before emitting `FYRE-MOD-002`.
 2. **Context Targeting:** Toolkits with context-specific modifier rules (§6.3) MUST expose context-typed registration (`registerViewModifier`, `registerTextModifier`, `registerImageModifier`, `registerShapeModifier` in SwiftUI; `register_context_modifier(name, allowed_tags, handler)` in Ratatui; `allowedTags` parameter in Bubble Tea) so VSS §11 partitioning and `FYRE-MOD-003` enforcement work identically for custom and built-in modifiers.
-3. **Cache & `@supports` Invalidation:** Registering or unregistering a custom modifier MUST increment `modifierGeneration` (invalidating the 512-entry LRU parser cache) AND re-publish `DialectManifest` / `DialectCapabilities` so `@supports (myCustomModifier(...))` immediately evaluates to `true` on open documents.
+3. **Cache Invalidation & Boot `@supports` Visibility:** Registering custom modifiers MUST occur before `FyreEngine.start()` (§3.5) and MUST increment `modifierGeneration` (invalidating any pre-warmed LRU entries) so the boot-time `DialectManifest` / `DialectCapabilities` and `crane_supports_probe_fn` immediately report `@supports (myCustomModifier(...))` as `true`.
 
 #### Verified Cross-Language Reference Signatures
 
@@ -877,8 +874,8 @@ crane_mock_status crane_mock_host_invoke_capability(
 
 - **JNI Binding:** `nativeHostRegisterCapabilityId`, `nativeHostUnregisterCapabilityId`, `nativeHostSetCapabilityHook`, `nativeHostInvokeCapability`.
 - **Registration Lifecycle:**
-  1. Registering a capability calls `host.registerCapabilityID(id)` and re-publishes `DialectManifest` (which includes `capability_ids`).
-  2. Unregistering a capability calls `host.unregisterCapabilityID(id)` and re-publishes `DialectManifest`.
+  1. Applications register built-in and opt-in capabilities on `FyreElementRegistry` before `FyreEngine.start()` (§3.5).
+  2. During `FyreEngine.start()`, each registered capability ID is registered via `host.registerCapabilityID(id)` and included in the boot-time `DialectManifest` (`capability_ids`).
   3. Incoming `crane_capability_invoke_fn` invocations route `(capability_id, method, payload_json)` to the registered provider and return owned UTF-8 JSON allocated with `crane_alloc_bytes` (or `{ "error": "..." }` if unregistered or denied).
 
 ### 8.2 Standard Capability IDs & Resource Fetchers
@@ -1161,7 +1158,7 @@ Before releasing or merging a Fyre client, **ALL FOUR** hardening gates MUST pas
 Every conformant Fyre client MUST ship an automated test suite covering all **10 mandatory categories**:
 
 1. **`FYRE_WIRE_V1` & Bridge Parity:** Round-trip tests for all 13 `RenderOp`s, all 8 `ControlState`s, all 8 `InputEvent`s, all 7 Host Events, `UInt64.max` node IDs, IEEE-754 floats, `GeometrySnapshot` hit-testing, and RFC 9110 `Accept` parse/format.
-2. **`DialectManifest` Boot Registration & Case Sensitivity:** Round-trip `registerDialectManifest` + `CRANE_QUERY_DIALECT_MANIFEST (14)` + `crane_wire_to_json (6)`; verify rejection of all 8 lowercase reserved envelope tags (`vml`, `head`, `body`, `script`, `style`, `link`, `title`, `meta`) with `CRANE_MOCK_ERR_INVALID_ARGUMENT`, acceptance of PascalCase `<Link>` and `<Title>`, exact case lookup vs. O(1) case-insensitive suggestion (`FYRE-TAG-002`), and dynamic post-boot re-registration invalidating VSS `@supports`.
+2. **`DialectManifest` Boot Registration & Case Sensitivity:** Round-trip `registerDialectManifest` + `CRANE_QUERY_DIALECT_MANIFEST (14)` + `crane_wire_to_json (6)`; verify pre-start custom views & modifiers appear in the boot manifest, rejection of all 8 lowercase reserved envelope tags (`vml`, `head`, `body`, `script`, `style`, `link`, `title`, `meta`) with `CRANE_MOCK_ERR_INVALID_ARGUMENT`, acceptance of PascalCase `<Link>` and `<Title>`, exact case lookup vs. O(1) case-insensitive suggestion (`FYRE-TAG-002`), and manifest-driven `formAssociated` control-state inference + VSS `@supports` visibility.
 3. **Capability & `NativeFunction` Invocation Hooks:** End-to-end tests exercising `crane_mock_host_invoke_capability` and `crane_mock_host_invoke_native_function` through the host C ABI / JNI hook, plus unregistered capability/function error handling.
 4. **2,000-Depth Iterative Stack Safety & DAG Rejection:** Construct, wire-encode, wire-decode, apply (`ResetDocument`), snapshot, and teardown a **2,000-deep** chain without stack overflow; verify intra-subtree duplicate IDs and shared-reference binary DAGs are rejected cleanly (`FYRE-BRIDGE-001`) in O(N).
 5. **Adversarial VML & Modifier Fuzz Matrix:** Fuzz every registered modifier and `SafeAttributes` parser with `> 32 KiB` inputs, `> 128` chained modifiers, `> 64` nested parens, `> 1,024` AST nodes, `NaN`/`±Infinity`, inverted ranges, unbalanced quotes, `javascript:` URLs, and disallowed host-language tokens (`struct`, `func`, trailing `{}`) — asserting **zero crashes** and expected `FYRE-MOD-*` / `FYRE-ATTR-001` diagnostics.
