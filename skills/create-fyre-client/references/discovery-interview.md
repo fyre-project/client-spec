@@ -1,4 +1,4 @@
-# Discovery Interview Question Bank (`create-fyre-client` · `SPEC.md` v1.1.0)
+# Discovery Interview Question Bank (`create-fyre-client` · `SPEC.md` v1.2.0)
 
 Ask these in **short, focused batches** (1–3 questions per turn, never all at once). Recommend smart defaults where the framework makes the answer obvious.
 
@@ -12,7 +12,7 @@ Ask these in **short, focused batches** (1–3 questions per turn, never all at 
    - Confirm ONE lowercase `<dialect>` token (`^[a-z][a-z0-9-]*$`) used uniformly across repo name (`fyre-<dialect>`), VML (`text/<dialect>+vml`, `<!doctype <dialect>+vml>`), VSS (`text/<dialect>+vss`), and `DialectManifest.dialect`.
    - *Rule:* Never split naming between ecosystem vs view layer (e.g., Android uses `jetpack` everywhere, never mixing `jetpack` and `compose`).
 3. **Minimum OS / SDK Support & Conformance Class:**
-   - Which Conformance Class(es) apply (`GUI Mobile/Desktop`, `Spatial/XR`, `TV/Wearable`, `TUI/Terminal`) and what minimum OS/toolchain versions should we target?
+   - Which Conformance Class(es) apply (`GUI Mobile/Desktop`, `Spatial/XR`, `TV/Wearable`, `Embedded/Kiosk`, `TUI/Terminal`) and which of the **19 canonical `target` tokens** (`ios`, `ipados`, `macos`, `tvos`, `watchos`, `visionos`, `android`, `android-tv`, `wear-os`, `android-xr`, `linux`, `omarchy`, `windows`, `kiosk`, `automotive`, `watch`, `embedded`, `desktop-sim`, `terminal`) and minimum OS/toolchain versions should we target?
 
 ---
 
@@ -37,18 +37,18 @@ Ask these in **short, focused batches** (1–3 questions per turn, never all at 
 
 ## Round 3 — Native Styling, Capabilities, Privacy Isolation & Tooling (`SPEC.md` §6–§12)
 
-7. **Native Modifier Syntax, Reconciliation & Bindings (`SPEC.md` §4.4 & §6):**
+7. **Native Modifier Syntax, Reconciliation & Unidirectional Sync (`SPEC.md` §4.4, §6 & §7.4):**
    - What modifier syntax feels most idiomatic to developers of this UI framework? (method-chain `.padding(16).cornerRadius(12)` vs semicolon statements `padding(16); cornerRadius(12);`, named vs positional arguments).
-   - Does the toolkit require VSS 1.0 §11 post-processing (separating text/image/shape/container modifiers from generic layout modifiers)?
-   - Confirm how the toolkit maintains in-place `FyreNodeID`-keyed reconciliation (zero full-tree teardown on incremental commits/hover/focus), `FyreTextDraftState` cursor/IME preservation, and durable two-way bindings (e.g., QML `Binding` / `onIncomingChanged`).
+   - Does the toolkit require VSS 1.1 §11 post-processing (separating text/image/shape/container modifiers from generic layout modifiers)?
+   - Confirm how the toolkit enforces **strictly unidirectional data flow** (one-way downward `RenderCommit` & `attr(...)` reads, upward standard DOM events only — zero two-way client-side binding), in-place `FyreNodeID`-keyed reconciliation (zero full-tree teardown on incremental commits/hover/focus), `FyreTextDraftState` `edit_revision` / UTF-16 cursor / IME preservation, and durable unidirectional downward property sync (e.g., QML `Binding` / `onIncomingChanged`).
 8. **Capabilities, Privacy Isolation & Media (`SPEC.md` §8 & §10):**
-   - Confirm built-in privacy-safe capabilities (`fyre.clipboard`, `fyre.filePicker`, `fyre.share`, `fyre.haptics`) vs. **separate Layer-3 opt-in privacy modules** (`fyre-location`, `fyre-motion`, `fyre-notifications`) so core binaries pass the Build-Time Privacy Isolation Audit Gate (`SPEC.md` §8.4).
-   - Does the target support remote web fonts (`@font-face`/`<FontFace>` via `.ttf`/`.otf`), async images (`<AsyncImage>` with `phase.*` slots), and spring/keyframe animations?
-9. **Local Path, Starter App & Publishing:**
-   - Confirm local repo path (default: `~/projects/fyre-<dialect>`), starter app path (`Example/FyreStarter` or `examples/fyre_starter.*`), scripts (`scripts/{sync-crane-mock,run-showcase,benchmark}.sh`), and whether to publish publicly to `fyre-project/fyre-<dialect>`.
+   - Confirm built-in privacy-safe capabilities (`fyre.clipboard`, `fyre.filePicker` `pick`-only, `fyre.share` `http`/`https`-only, `fyre.haptics`) vs. **separate Layer-3 opt-in privacy modules** (`fyre-location`, `fyre-motion`, `fyre-notifications`) adhering to the locked §8.2 JSON schemas so core binaries pass the Build-Time Privacy Isolation Audit Gate (`SPEC.md` §8.4).
+   - Does the target support remote web fonts (`@font-face`/`<FontFace>` via raw binary SFNT `font_bytes`), async images (`<AsyncImage>` with `phase.*` slots and pre-decode `4096×4096` bounds), 10k-row list/table virtualization, and spring/keyframe animations?
+9. **Local Path, Shared Bridge, Starter App & Publishing:**
+   - Confirm local repo path (default: `~/projects/fyre/fyre-<dialect>`), shared Layer-1 bridge reuse (`fyre-bridge-rs` for Rust, `fyre-bridge-cpp` for C/C++), starter app path (`Example/FyreStarter` or `examples/fyre_starter.*`), scripts (`scripts/{sync-crane-mock,run-showcase,benchmark}.sh` syncing from `../../crane-mock/dist` + `SHA256SUMS`), and whether to publish publicly to `fyre-project/fyre-<dialect>`.
 
 ---
 
 ## Blueprint Sign-Off
 
-Before writing code, summarize the answers into a concise 1-screen **Client Blueprint** (dialect, Conformance Class, language, target devices & explicit skips, `Accept` params, modifier syntax & VSS §11 rules, incremental reconciliation & durable binding strategy, desktop/HiDPI craft plan, `crane-mock` `v0.2.0` binary target & FFI safety strategy, Layer-3 opt-in capability modules, 16 showcase routes, starter app, 11-category multi-frame conformance plan, and release gates) and confirm with the user.
+Before writing code, summarize the answers into a concise 1-screen **Client Blueprint** (dialect, Conformance Class, language, canonical target tokens & explicit skips, `Accept` params, modifier syntax & VSS 1.1 §11 rules, strictly unidirectional data flow, incremental reconciliation & durable downward sync strategy, desktop/HiDPI craft plan, `crane-mock` `v0.3.0` / shared bridge & FFI safety strategy, Layer-3 opt-in capability modules & locked §8.2 schemas, 16 showcase routes, starter app, 11-category `fyre-tck` multi-frame conformance plan, and release/DevTools hardening gates) and confirm with the user.
