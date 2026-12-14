@@ -1,23 +1,25 @@
-# Linking `fyre-project/crane-mock` (`v0.2.0`) & `FYRE_WIRE_V1` Codec Guide
+# Linking `fyre-project/crane-mock` (`v0.3.0`) & `FYRE_WIRE_V1` Codec Guide
 
-All Fyre clients share one compiled Zig 0.16.0 mock Crane engine: **`https://github.com/fyre-project/crane-mock`** (`v0.2.0`, aligned with **[`SPEC.md` v1.1.0](https://github.com/fyre-project/client-spec/blob/main/SPEC.md)** §3–§4 & §8).
+All Fyre clients share one compiled Zig 0.16.0 mock Crane engine: **`https://github.com/fyre-project/crane-mock`** (`v0.3.0`, aligned with **[`SPEC.md` v1.2.0](https://github.com/fyre-project/client-spec/blob/main/SPEC.md)** §3–§4 & §8 and **[`zig-whatwg/crane`](https://github.com/zig-whatwg/crane)**).
 
-## 1. Pre-Built Assets (`dist/` & GitHub Releases)
+> **Shared Layer-1 Bridges & TCK:** Rust clients SHOULD depend on **`fyre-bridge-rs`** and C/C++ clients SHOULD depend on **`fyre-bridge-cpp`** rather than re-implementing `FYRE_WIRE_V1` codecs and FFI trampolines from scratch. All bridges validate against **`fyre-tck`** golden binary vectors.
+
+## 1. Pre-Built Assets (`dist/`, `SHA256SUMS` & GitHub Releases)
 
 | Host Language / Platform | Asset from `crane-mock/dist/` | How to Link |
 | --- | --- | --- |
 | **Swift (Apple 5 platforms)** | `dist/apple/CraneMock.xcframework` | SwiftPM `.binaryTarget(name: "CCraneMock", path: "Vendor/CraneMock.xcframework")` |
-| **Kotlin / Android + JVM** | `dist/android/jniLibs/{arm64-v8a,x86_64}/libcrane_mock.so` + `dist/jvm/<host>/libcrane_mock.*` | `System.loadLibrary("crane_mock")` on Android; classpath/library-path load on JVM tests (pure-Zig JNI, 76 exports, zero NDK!) |
-| **C / C++ (Qt, GTK, WinUI C++)** | `dist/native/<host>/libcrane_mock.a` + `dist/include/crane_mock.h` | CMake `target_link_libraries(... libcrane_mock.a)` + `#include "crane_mock.h"` |
-| **Rust (Ratatui, Slint, Iced, GTK-rs)** | `dist/native/<host>/libcrane_mock.a` | `build.rs` `cargo:rustc-link-lib=static=crane_mock` + `extern "C"` |
+| **Kotlin / Android + JVM** | `dist/android/jniLibs/{arm64-v8a,x86_64}/libcrane_mock.so` + `dist/jvm/<host>/libcrane_mock.*` | `System.loadLibrary("crane_mock")` on Android; classpath/library-path load on JVM tests (pure-Zig JNI, zero NDK!) |
+| **C / C++ (Qt, Dear ImGui, LVGL, WinUI C++)** | `dist/native/<host>/libcrane_mock.a` + `dist/include/crane_mock.h` | Prefer shared `fyre-bridge-cpp` or CMake `target_link_libraries(... libcrane_mock.a)` + `#include "crane_mock.h"` |
+| **Rust (GTK, Iced, GPUI, Ratatui, Slint)** | `dist/native/<host>/libcrane_mock.a` | Prefer shared `fyre-bridge-rs` or `build.rs` `cargo:rustc-link-lib=static=crane_mock` + `extern "C"` |
 | **Go (Bubble Tea, Fyne)** | `dist/native/<host>/libcrane_mock.a` + `dist/include/crane_mock.h` | `cgo` `#cgo CFLAGS: -I...` / `#cgo LDFLAGS: ...libcrane_mock.a` |
 | **C# (.NET / WinUI 3) / Dart (Flutter)** | Build `.dll`/`.dylib`/`.so` via `zig build dylib -Dtarget=x86_64-windows-gnu -Doptimize=ReleaseSafe -Dstrip=true` | `[DllImport("crane_mock")]` (C#) or `dart:ffi` `DynamicLibrary.open(...)` |
 
-Always ship a `scripts/sync-crane-mock.sh` script copying the platform asset from sibling `../crane-mock/dist/` (falling back to downloading the matching release archive from `https://github.com/fyre-project/crane-mock/releases`).
+Always ship a `scripts/sync-crane-mock.sh` script copying the platform asset from **`../../crane-mock/dist/`** (falling back to `../crane-mock/dist/` or downloading the matching release archive from `https://github.com/fyre-project/crane-mock/releases`) AND **verifying every copied/downloaded artifact against `SHA256SUMS`** (`shasum -a 256 -c` / `sha256sum -c`) before installing!
 
 ---
 
-## 2. C ABI & JNI Surface (`include/crane_mock.h` — `v0.2.0`)
+## 2. C ABI & JNI Surface (`include/crane_mock.h` — `v0.3.0`)
 
 Key invariants:
 - **Thread-safe, non-reentrant locking:** Every `crane_mock_host_*` and `crane_geometry_*` call is thread-safe. Embedder callbacks (`on_event`, `dynamic_route_fn`, `probe_fn`, `capability_invoke_fn`, `native_function_fn`, `input_hook`, `dialog_hook`, `profile_hook`, `destroy_ctx`) are ALWAYS invoked **after** internal locks are released, in strict FIFO order.
@@ -25,26 +27,33 @@ Key invariants:
   - `crane_bytes_t` passed into callbacks is **borrowed** for the callback duration only — decode or copy immediately.
   - `crane_owned_bytes_t` returned by `crane_*` MUST be freed with `crane_bytes_free(bytes)`.
   - Embedder callbacks returning owned UTF-8 bytes (`dynamic_route_fn`, `capability_invoke_fn`, `native_function_fn`) MUST allocate with `crane_alloc_bytes(len)`.
-- **Exported symbol groups (`85` C ABI exports · `76` JNI exports):**
+- **Exported symbol groups (C ABI & pure-Zig JNI):**
   - **Stateless VML / VSS / Accept / Wire:** `crane_bytes_free`, `crane_alloc_bytes`, `crane_mock_version`, `crane_vml_parse`, `crane_vml_parse_ex`, `crane_vml_serialize`, `crane_vss_strip_comments`, `crane_vss_resolve_url`, `crane_vss_resolve_url_ex`, `crane_vss_parse`, `crane_vss_parse_inline_style`, `crane_vss_resolve`, `crane_accept_parse`, `crane_accept_parse_detailed`, `crane_accept_format`, `crane_wire_to_json` (`kind = 1..6`, including `CRANE_WIRE_KIND_DIALECT_MANIFEST = 6`).
   - **Geometry (`crane_geometry_*`):** `create`, `destroy`, `reset`, `update_node`, `update_scroll`, `remove_node`, `update_viewport`, `get_viewport`, `hit_test`, `get_layout_box`, `is_rendered`, `get_scroll`, `get_rendered_text`, `tracked_count`.
   - **Mock Host (`mode = 0` LocalVML, `mode = 1` Programmatic):**
     - Core lifecycle & routes: `create`, `destroy`, `set_delegate`, `start`, `shutdown`, `register_route`, `register_dynamic_route`, `register_failing_route`, `register_stylesheet`, `register_failing_stylesheet`, `unregister_stylesheet`.
-    - **Boot-time & dynamic Custom Element Manifest (`v0.2.0`):** `crane_mock_host_register_dialect_manifest` (JNI: `nativeHostRegisterDialectManifest`).
-    - **Capability & Native Function Hooks (`v0.2.0`):** `set_capability_hook`, `invoke_capability`, `set_native_function_hook`, `invoke_native_function`, `register_capability_id`, `unregister_capability_id` (JNI: `nativeHostSetCapabilityHook`, `nativeHostInvokeCapability`, `nativeHostSetNativeFunctionHook`, `nativeHostInvokeNativeFunction`).
-    - **DevTools / MCP Lifecycle (`v0.2.0`):** `crane_mock_host_start_devtools`, `crane_mock_host_stop_devtools` (JNI: `nativeHostStartDevtools`, `nativeHostStopDevtools`).
+    - **Boot-Frozen Custom Element Manifest:** `crane_mock_host_register_dialect_manifest` (JNI: `nativeHostRegisterDialectManifest`).
+    - **Capability & Native Function Hooks:** `set_capability_hook`, `invoke_capability`, `set_native_function_hook`, `invoke_native_function`, `register_capability_id`, `unregister_capability_id` (JNI: `nativeHostSetCapabilityHook`, `nativeHostInvokeCapability`, `nativeHostSetNativeFunctionHook`, `nativeHostInvokeNativeFunction`).
+    - **DevTools / MCP Lifecycle:** `crane_mock_host_start_devtools`, `crane_mock_host_stop_devtools` (JNI: `nativeHostStartDevtools`, `nativeHostStopDevtools`).
     - Tabs, input, dialogs, emissions & environment: `set_input_hook`, `set_dialog_hook`, `set_profile_hook`, `create_tab`, `close_tab`, `navigate`, `reload`, `go_history`, `request_resync`, `dispatch_input`, `respond_dialog`, `load_vml`, `load_vml_ex`, `allocate_node_ids`, `emit_ops`, `emit_commit`, `emit_navigation`, `emit_navigation_failure`, `emit_dialog`, `emit_console`, `emit_font_face`, `simulate_connection_state`, `set_client_profile`, `set_dialect_capabilities`, `set_simulated_offline`, `is_simulated_offline`, `set_network_reachability`, `set_visibility`, `set_viewport`, `set_css_env`, `set_preferences`, `notify_layout_updated`, `notify_memory_pressure`, `flush_storage`, `query` (`1..15`, including `CRANE_QUERY_DIALECT_MANIFEST = 14` and `CRANE_QUERY_DEVTOOLS_INFO = 15`).
 
 ---
 
-## 3. `FYRE_WIRE_V1` Binary Wire Specification
+## 3. `FYRE_WIRE_V1` Binary Wire Specification (`crane-mock` `v0.3.0`)
 
-All integers and IEEE-754 floats are **little-endian**. Zero external serialization dependencies. Decoder caps: `MAX_TREE_NODES = 500,000`, `MAX_LIST_ITEMS = 500,000`, `MAX_STRING_BYTES = 32 MiB`.
+All integers and IEEE-754 floats are **little-endian**. Zero external serialization dependencies. Magic `u32` **`0x46595201`** has exact on-wire little-endian byte sequence **`01 52 59 46`**.
+
+### Mandatory Decoder Budget, Strict UTF-8 & Exact-Consumption Rules
+- **Pre-Allocation Bounds Check:** Validate EVERY declared count (`child_count`, `op_count`, `element_count`, `str_list`/`kv_list` counts, `str`/`bytes` lengths) against **remaining input bytes BEFORE allocating**, alongside `MAX_LIST_ITEMS = 500,000` and `MAX_STRING_BYTES = 32 MiB`.
+- **Commit-Wide Aggregate Node Cap:** Enforce `<= 500,000` total `SubtreeNode`s across **all** subtrees combined in a single `RenderCommit`.
+- **Strict UTF-8 Validation:** Validate UTF-8 strictly on every `str` field across every language (reject invalid UTF-8 with `CRANE_MOCK_ERR_PARSE_FAILED` / `FYRE-BRIDGE-001`). Use `bytes` / `opt_bytes` for raw binary payloads (e.g., SFNT `font_bytes`).
+- **Fixed-Layout & Exact Consumption:** Every V1 record is fixed-layout; decoders MUST verify `offset == input.len` (rejecting trailing garbage bytes). Future additive fields require length-prefixed framing in `FYRE_WIRE_V2`.
 
 ### Primitives
 - `u8`, `bool` (`0`/`1`), `u16`, `u32`, `i32`, `u64`, `i64`, `f64` (IEEE-754 bits)
-- `str`: `u32 len` + `len` UTF-8 bytes
-- `opt_<T>`: `u8 present` (`0` = absent, `1` = `<T>`)
+- `str`: `u32 len` + `len` strictly-validated UTF-8 bytes
+- `bytes`: `u32 len` + `len` raw binary bytes
+- `opt_<T>`: `u8 present` (`0` = absent, `1` = `<T>`) — e.g., `opt_bytes` = `u8 present` + optional (`u32 len` + raw bytes)
 - `str_list`: `u32 count` + `count * str`
 - `kv_list`: `u32 count` + `count * (str key, str value)`
 
@@ -52,7 +61,7 @@ All integers and IEEE-754 floats are **little-endian**. Zero external serializat
 | Tag | Variant | `ControlState` Fields |
 | --- | --- | --- |
 | `0` | `none` | — |
-| `1` | `text` | `str value`, `opt_i32 selection_start`, `opt_i32 selection_end` |
+| `1` | `text` | `str value`, `opt_i32 selection_start`, `opt_i32 selection_end` *(UTF-16 code units!)* |
 | `2` | `checked` | `bool value` |
 | `3` | `selection` | `str_list values` |
 | `4` | `numeric` | `f64 value`, `opt_f64 min`, `opt_f64 max`, `opt_f64 step` |
@@ -60,29 +69,40 @@ All integers and IEEE-754 floats are **little-endian**. Zero external serializat
 | `6` | `multi_date` | `str_list iso8601_values` |
 | `7` | `color` | `str css_value` |
 
-### `DialectManifest` & `ElementDefinitionSpec` (`v0.2.0` — `SPEC.md` §3.4)
+### `DialectManifest` & `ElementDefinitionSpec` (`SPEC.md` §3.4–§3.5)
 - **`DialectManifest`:**
-  `u32 magic` (`0x46595201`) · `str dialect` · `str content_type` · `str vss_media_type` · `u32 element_count` · `ElementDefinitionSpec[element_count]` · `str_list modifiers` · `str_list native_functions` · `str_list capability_ids`
+  `u32 magic` (`0x46595201`, bytes `01 52 59 46`) · `str dialect` · `str content_type` · `str vss_media_type` · `u32 element_count` · `ElementDefinitionSpec[element_count]` · `str_list modifiers` · `str_list native_functions` · `str_list capability_ids`
 - **`ElementDefinitionSpec`:**
   `str tag_name` · `str_list observed_attributes` · `bool form_associated` · `u8 control_state_schema` (`0..7`) · `str default_aria_role` · `str_list template_slots` · `bool context_specific_modifiers` · `str_list js_properties` · `str_list js_methods` · `str_list dispatched_events`
-- **Status codes on `register_dialect_manifest`:** `CRANE_MOCK_ERR_PARSE_FAILED (4)` for corrupt wire/bad magic/invalid schema tag; `CRANE_MOCK_ERR_INVALID_ARGUMENT (1)` for empty/control-char `dialect`, invalid `tag_name`, or any of the 8 exact lowercase reserved envelope tags (`vml`, `head`, `body`, `script`, `style`, `link`, `title`, `meta` — PascalCase `<Link>` and `<Title>` MUST pass!).
-- **1:1 Manifest & `@supports` Truth (`SPEC.md` §3.4 & §6.4):** Every element in `DialectManifest.elements` and every modifier in `DialectManifest.modifiers` (or returning `true` from `crane_supports_probe_fn`) MUST genuinely render/apply on the native toolkit (zero unimplemented stubs, zero C++↔QML / parser↔renderer key drift, zero ghost modifiers). Every ID in `capability_ids` MUST use the exact canonical dot-separated form (`fyre.clipboard`, `fyre.filePicker`, `fyre.share`, `fyre.haptics`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications` — forbidding `file_picker` / `file-picker` drift) and connect to live OS/terminal I/O in production apps.
+- **Status codes on `register_dialect_manifest`:** `CRANE_MOCK_ERR_PARSE_FAILED (4)` for corrupt wire/bad magic/invalid UTF-8/invalid schema tag/trailing bytes; `CRANE_MOCK_ERR_INVALID_ARGUMENT (1)` for empty/control-char `dialect`, invalid `tag_name`, or any of the **9 exact lowercase reserved envelope tags** (`vml`, `head`, `body`, `title`, `meta`, `link`, `script`, `style`, `template` — exact case-sensitive `std.mem.eql` ONLY -> `FYRE-TAG-004`; PascalCase `<Link>`, `<Title>`, and `<Template>` MUST pass!).
+- **Immutability vs. Runtime Capabilities (§3.5):** `elements`, `modifiers`, and `native_functions` are frozen at `engine.start()`; runtime capability availability (`registerCapabilityID`/`unregisterCapabilityID`) and OS permissions remain dynamically observable. Only genuinely implemented capabilities using canonical `fyre.*` IDs and §8.2 JSON schemas may be advertised.
 
-### `DevToolsOptions` & `DevToolsInfo` (`v0.2.0` — `SPEC.md` §11.3)
-- **`DevToolsOptions`:** `bool enabled` · `str host` · `u16 port` · `bool enable_mcp` · `u16 mcp_port`
+### `DevToolsOptions` & `DevToolsInfo` (`SPEC.md` §11.3)
+- **`DevToolsOptions`:** `bool enabled` · `str host` (loopback `"127.0.0.1"` / `"::1"` ONLY) · `u16 port` · `bool enable_mcp` · `u16 mcp_port`
 - **`DevToolsInfo`:** `bool active` · `str inspector_url` · `str frontend_url` · `str mcp_url` · `u16 port`
+- *(Debug builds MUST require a 256-bit random Bearer token and reject cross-origin `Origin` headers with `403`; Release builds MUST strip DevTools/MCP completely.)*
 
 ### `SubtreeNode` (Iterative Pre-Order — Zero Recursion!)
 `u64 id` · `u8 kind` (`0=document,1=element,2=text,3=comment,4=documentType,5=documentFragment,6=template`) · `str tag_name` · `str text_value` · `kv_list attributes` · `ControlState control_state` · `u32 interaction_states` · `opt_str_list resolved_style_statements` · `u32 child_count`, followed by `child_count` child subtrees in pre-order.
 
 Always encode and decode `SubtreeNode` using an explicit heap stack so **2,000-deep trees** never overflow the call stack!
 
-### `RenderCommit` & `RenderOp` (`tag: u8`)
-- **`RenderCommit`:** `u32 magic` (`0x46595201`) · `u64 tab_id` · `u64 sequence` · `u64 timestamp_ns` · `str_list style_table` · `u32 op_count` · `RenderOp[op_count]`
-- **`RenderOp` (`0..12`):** `0=reset_document(SubtreeNode)` · `1=insert_subtree(u64 parent, opt_u64 prev_sib, SubtreeNode)` · `2=remove_node(u64)` · `3=set_attribute(u64, str, str)` · `4=remove_attribute(u64, str)` · `5=set_text(u64, str)` · `6=set_control_state(u64, ControlState)` · `7=set_focus(opt_u64)` · `8=set_interaction_states(u64, u32)` · `9=scroll_to(u64, f64 x, f64 y, bool anim)` · `10=scroll_into_view(u64, u8 anchor, bool anim)` · `11=set_resolved_styles(u64, opt_str_list)` · `12=set_interned_styles(u64, u32 count, u32[count])`.
+### `RenderCommit` & `RenderOp` (`tag: u8`, `0..12`)
+- **`RenderCommit`:** `u32 magic` (`0x46595201`, bytes `01 52 59 46`) · `u64 tab_id` · `u64 sequence` · `u64 timestamp_ns` · `str_list style_table` · `u32 op_count` · `RenderOp[op_count]`
+- **`RenderOp` (`0..12`):** `0=reset_document(SubtreeNode)` · `1=insert_subtree(u64 parent, opt_u64 prev_sib, SubtreeNode)` · `2=remove_node(u64)` · `3=set_attribute(u64, str, str)` · `4=remove_attribute(u64, str)` · `5=set_text(u64, str)` · `6=set_control_state(u64 node_id, ControlState control_state, u64 acknowledged_edit_revision)` · `7=set_focus(opt_u64)` · `8=set_interaction_states(u64, u32)` · `9=scroll_to(u64, f64 x, f64 y, bool anim)` · `10=scroll_into_view(u64, u8 anchor, bool anim)` · `11=set_resolved_styles(u64, opt_str_list)` · `12=set_interned_styles(u64, u32 count, u32[count])`.
 
-### `InputEvent` (`tag: u8`)
-`0=activate(u64)` · `1=edit_control(u64, ControlState)` · `2=key(opt_u64, str key, str code, bool is_down, u32 mods)` · `3=ime(u64, u8 phase, str text)` · `4=focus(opt_u64)` · `5=hover(u64, bool)` · `6=custom_event(u64, str name, opt_str detail_json)` · `7=attribute_mutation(u64, str name, opt_str value, str event_name, opt_str detail_json)`.
+### `InputEvent` (`tag: u8`, `0..6` ONLY — Strictly Unidirectional!)
+- `0 = activate`: `{ node_id: u64 }`
+- `1 = edit_control`: `{ node_id: u64, control_state: ControlState, edit_revision: u64 }`
+- `2 = key`: `{ node_id: opt_u64, key: str, code: str, is_down: u8, modifiers: u32 }` (`modifiers` bitmask: `1=Shift, 2=Control, 4=Alt/Option, 8=Meta/Command, 16=Repeat`)
+- `3 = ime`: `{ node_id: u64, phase: u8 (0=start, 1=update, 2=end, 3=cancel), text: str }`
+- `4 = focus`: `{ node_id: opt_u64 }`
+- `5 = hover`: `{ node_id: u64, is_hovering: u8 }`
+- `6 = custom_event`: `{ node_id: u64, name: str, detail_json: opt_str }`
+- *(`tag >= 7` MUST be rejected as `InvalidTag` / `CRANE_MOCK_ERR_PARSE_FAILED`; two-way client-side data binding is FORBIDDEN.)*
+
+### Physical `CSSEnv` (`crane_mock_host_set_css_env`)
+`f64 safe_area_top` · `f64 safe_area_right` · `f64 safe_area_bottom` · `f64 safe_area_left` · `f64 keyboard_height` *(CSS Environment Variables Level 1 physical insets, RTL-safe)*.
 
 ### Event Payloads (`crane_mock_event_kind` `1..7`)
 - `1 (RENDER_COMMIT)` → `RenderCommit`
@@ -91,7 +111,7 @@ Always encode and decode `SubtreeNode` using an explicit heap stack so **2,000-d
 - `4 (CONSOLE)` → `u8 level (0=debug..4=error)`, `str message`
 - `5 (NAVIGATION_FAILURE)` → `u64 tab_id`, `str url`, `str message`, `opt_i32 status_code`, `bool is_offline`
 - `6 (CONNECTION_STATE)` → `u8 tag (0=launch,1=connecting,2=connected,3=disconnected(opt_str),4=error(NavigationFailure))`
-- `7 (FONT_FACE)` → `str family`, `opt_str source_url`, `u16 weight`, `u8 style`, `u8 display`, `opt_str data`, `opt_str file_extension`
+- `7 (FONT_FACE)` → `u64 node_id`, `str family`, `u16 weight`, `u8 style (0..2)`, `u8 display (0..4)`, `opt_str src_url`, `opt_bytes font_bytes` *(raw SFNT binary bytes — NEVER base64 or UTF-8 string; `node_id` identifies originating `<FontFace>` element for `load`/`error` events, `0` for CSS `@font-face`)*
 
 ### Safety Tip for DAG Inputs in Host Languages
 If a host language allows constructing shared-reference DAG `SubtreeNode`s in memory (e.g., 32-level binary DAG tests), run an iterative `seenIDs` check before encoding to `FYRE_WIRE_V1` so duplicate-ID DAGs are rejected in O(N) without exponential expansion (`FYRE-BRIDGE-001`).
