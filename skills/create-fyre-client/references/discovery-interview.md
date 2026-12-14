@@ -1,4 +1,4 @@
-# Discovery Interview Question Bank (`create-fyre-client` · `SPEC.md` v1.0.0)
+# Discovery Interview Question Bank (`create-fyre-client` · `SPEC.md` v1.1.0)
 
 Ask these in **short, focused batches** (1–3 questions per turn, never all at once). Recommend smart defaults where the framework makes the answer obvious.
 
@@ -26,8 +26,9 @@ Ask these in **short, focused batches** (1–3 questions per turn, never all at 
      - Terminal: truecolor desktop terminal, SSH 256-color, monochrome/dumb terminal
    - What device-specific views should `/device-native` (or `/desktop-native` / `/terminal-native`) showcase for each form factor?
    - Are any primitives genuinely absent under the **Unsupported-Feature Skip Rule** (`SPEC.md` §1.3) — e.g., remote fonts on TUI, haptics on desktop, or multi-window on TV/watch?
-5. **Input Modalities:**
-   - Which input methods are first-class? (mouse click + hover + scroll wheel, touch + swipe gestures, keyboard `Tab`/arrow/shortcut focus, D-pad/remote focus ring, rotary crown, gamepad, stylus, or spatial gaze/pinch).
+5. **Input Modalities & Desktop/Display Craft (`SPEC.md` §10.5):**
+   - Which input methods are first-class? (mouse click + hover + native mouse-wheel/trackpad scrolling, touch + swipe gestures, keyboard `Tab`/arrow/shortcut focus, D-pad/remote focus ring, rotary crown, gamepad, stylus, or spatial gaze/pinch).
+   - For desktop windowed targets, confirm native window chrome (`TitlebarOptions.title`, `window_min_size`, macOS menu bar `⌘Q`/`⌘W`/`⌘C`/`⌘X`/`⌘V`/`⌘A`/`⌘R`/`⌘I`, clean quit-on-last-window-close), HiDPI vector/TTF + monospace font loading, and Light/Dark semantic theme tokens (WCAG AA contrast).
 6. **Device-Specific RFC 9110 `Accept` Parameters:**
    - Beyond universal parameters (`target`, `os`, `locale`, `dir`, `color-scheme`, `contrast`, `reduced-motion`, `input`, `scale`, `width`, `height`), what live device properties should be negotiated in `Accept: text/<dialect>+vml; ...` and synced at runtime?
    - Examples: `spatial`, `orientation`, `h-size`/`v-size`, `compositor`/`theme`/`tiling`, `cols`/`rows`/`color-depth`/`unicode`/`mouse`, `mica`/`acrylic` material support, `pen`/`hdr`.
@@ -36,9 +37,10 @@ Ask these in **short, focused batches** (1–3 questions per turn, never all at 
 
 ## Round 3 — Native Styling, Capabilities, Privacy Isolation & Tooling (`SPEC.md` §6–§12)
 
-7. **Native Modifier Syntax (`style="..."` & `.vss`):**
+7. **Native Modifier Syntax, Reconciliation & Bindings (`SPEC.md` §4.4 & §6):**
    - What modifier syntax feels most idiomatic to developers of this UI framework? (method-chain `.padding(16).cornerRadius(12)` vs semicolon statements `padding(16); cornerRadius(12);`, named vs positional arguments).
    - Does the toolkit require VSS 1.0 §11 post-processing (separating text/image/shape/container modifiers from generic layout modifiers)?
+   - Confirm how the toolkit maintains in-place `FyreNodeID`-keyed reconciliation (zero full-tree teardown on incremental commits/hover/focus), `FyreTextDraftState` cursor/IME preservation, and durable two-way bindings (e.g., QML `Binding` / `onIncomingChanged`).
 8. **Capabilities, Privacy Isolation & Media (`SPEC.md` §8 & §10):**
    - Confirm built-in privacy-safe capabilities (`fyre.clipboard`, `fyre.filePicker`, `fyre.share`, `fyre.haptics`) vs. **separate Layer-3 opt-in privacy modules** (`fyre-location`, `fyre-motion`, `fyre-notifications`) so core binaries pass the Build-Time Privacy Isolation Audit Gate (`SPEC.md` §8.4).
    - Does the target support remote web fonts (`@font-face`/`<FontFace>` via `.ttf`/`.otf`), async images (`<AsyncImage>` with `phase.*` slots), and spring/keyframe animations?
@@ -49,4 +51,4 @@ Ask these in **short, focused batches** (1–3 questions per turn, never all at 
 
 ## Blueprint Sign-Off
 
-Before writing code, summarize the answers into a concise 1-screen **Client Blueprint** (dialect, Conformance Class, language, target devices & explicit skips, `Accept` params, modifier syntax & VSS §11 rules, `crane-mock` `v0.2.0` binary target, Layer-3 opt-in capability modules, 16 showcase routes, starter app, and release gates) and confirm with the user.
+Before writing code, summarize the answers into a concise 1-screen **Client Blueprint** (dialect, Conformance Class, language, target devices & explicit skips, `Accept` params, modifier syntax & VSS §11 rules, incremental reconciliation & durable binding strategy, desktop/HiDPI craft plan, `crane-mock` `v0.2.0` binary target & FFI safety strategy, Layer-3 opt-in capability modules, 16 showcase routes, starter app, 11-category multi-frame conformance plan, and release gates) and confirm with the user.
