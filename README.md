@@ -8,11 +8,11 @@
 
 # Fyre Client Specification & Generator Skill (`client-spec`)
 
-Definitive, RFC 2119 normative engineering specification (**[`SPEC.md`](./SPEC.md)** — **v1.0.0**) and installable AI Agent Skill (**[`skills/create-fyre-client/SKILL.md`](./skills/create-fyre-client/SKILL.md)**) for creating brand-new, spec-conformant **Fyre** native UI clients on any UI framework and device family.
+Definitive, RFC 2119 normative engineering specification (**[`SPEC.md`](./SPEC.md)** — **v1.1.0**) and installable AI Agent Skill (**[`skills/create-fyre-client/SKILL.md`](./skills/create-fyre-client/SKILL.md)**) for creating brand-new, spec-conformant **Fyre** native UI clients on any UI framework and device family.
 
 ## Companion Ecosystem
 
-- **[Fyre Client Specification v1.0.0 (`SPEC.md`)](./SPEC.md)** — Normative architecture, boot-time Crane `DialectManifest` & Custom Element protocol, `FYRE_WIRE_V1` bridge contract, extensibility APIs, privacy-isolated capabilities, 4-tier lifecycle/PWA templates, 22-code `FYRE-*` diagnostics, DevTools/MCP, release hardening gates, and 16-route showcase standard.
+- **[Fyre Client Specification v1.1.0 (`SPEC.md`)](./SPEC.md)** — Normative architecture, boot-time truthful Crane `DialectManifest` & Custom Element protocol, `FYRE_WIRE_V1` bridge & zero-unwind FFI/resource safety, in-place incremental reconciliation & `FyreTextDraftState` editing preservation, extensibility APIs, live privacy-isolated capabilities, genuinely rendered 4-tier lifecycle/PWA templates, native OS/HiDPI display craft (§10.5), 22-code `FYRE-*` diagnostics, DevTools/MCP, release hardening gates, 11-category multi-frame interactive conformance suite, and 16-route showcase standard.
 - **[VML 2.0 Specification](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md)** (`text/<dialect>+vml`)
 - **[VSS 1.0 Specification](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md)** (`text/<dialect>+vss` & `text/vss`)
 - **[Shared Zig Mock Crane Engine (`crane-mock` `v0.2.0`)](https://github.com/fyre-project/crane-mock)** (`libcrane_mock` — 85 C ABI / 76 JNI exports + `FYRE_WIRE_V1`)
@@ -41,7 +41,7 @@ Once installed, ask your agent to create a new Fyre client (e.g., *"Create a Fyr
 
 ## Contents
 
-- **[`SPEC.md`](./SPEC.md)** — Definitive v1.0.0 RFC 2119 Fyre Native Client Specification (§1–§12).
+- **[`SPEC.md`](./SPEC.md)** — Definitive v1.1.0 RFC 2119 Fyre Native Client Specification (§1–§12).
 - **[`CLIENT_SPEC.md`](./CLIENT_SPEC.md)** — Compatibility redirect stub pointing to [`SPEC.md`](./SPEC.md).
-- **[`skills/create-fyre-client/SKILL.md`](./skills/create-fyre-client/SKILL.md)** — Interactive Agent Skill instructions synchronized with `SPEC.md` v1.0.0 and `crane-mock` `v0.2.0`.
-- **[`skills/create-fyre-client/references/`](./skills/create-fyre-client/references/)** — Discovery interview bank, `crane-mock` `v0.2.0` FFI/JNI & `FYRE_WIRE_V1` guide, 5-client architecture catalog, 16-route showcase parity matrix, and release conformance checklist.
+- **[`skills/create-fyre-client/SKILL.md`](./skills/create-fyre-client/SKILL.md)** — Interactive Agent Skill instructions synchronized with `SPEC.md` v1.1.0 and `crane-mock` `v0.2.0`.
+- **[`skills/create-fyre-client/references/`](./skills/create-fyre-client/references/)** — Discovery interview bank, `crane-mock` `v0.2.0` FFI/JNI & `FYRE_WIRE_V1` guide, reference client architecture catalog, 16-route showcase parity matrix, and 11-category conformance & release checklist.

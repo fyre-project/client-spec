@@ -1,6 +1,6 @@
-# Reference Fyre Client Architectures (`SPEC.md` v1.0.0)
+# Reference Fyre Client Architectures (`SPEC.md` v1.1.0)
 
-Every existing Fyre client proves a distinct Conformance Class (`SPEC.md` §1.2) and implements the full 4-layer architecture over **`crane-mock` `v0.2.0`**. Study the closest reference client before writing code.
+Every existing Fyre client proves a distinct Conformance Class (`SPEC.md` §1.2) and implements the full 4-layer architecture over **`crane-mock` `v0.2.0`**. Study the closest reference client AND the cross-toolkit invariants below before writing code.
 
 ---
 
@@ -57,3 +57,34 @@ Every existing Fyre client proves a distinct Conformance Class (`SPEC.md` §1.2)
   - Full `DialectManifest` boot registration, `RegisterElement` / `RegisterModifier` / `RegisterFunction` / `RegisterCapability` (OSC 52 clipboard, BEL haptics, OSC 9/99 notifications, TUI file picker), 16-entry LRU frozen snapshots (`FYRE-EVT-002`), SHA-256 Tier-2 lifecycle disk cache, and loopback DevTools + MCP JSON-RPC server (`fyre.getManifest`, `fyre.getTree`, `fyre.getGeometry`, `fyre.getDiagnostics`, `fyre.highlightNode`, `fyre.invokeCapability`, `fyre.invokeFunction`).
   - Strictly `-race` clean under `go test -race ./...`.
 - **Layer 4 Showcase & Tooling:** 16 routes (`/counter`, `/terminal-native`, `/vss`, ... `/benchmark`), 3-tab syntax-highlighted Source Inspector + Copy button, `examples/fyre-starter`, `scripts/sync-crane-mock.sh`, `scripts/run-showcase.sh`, `scripts/benchmark.sh`.
+
+---
+
+## 6. Cross-Toolkit Pitfalls & Mandatory Engineering Invariants (`SPEC.md` v1.1.0)
+
+When architecting any new Fyre client (retained widget tree, declarative scene graph, immediate-mode GPU, or TUI), design these five patterns into Layer 1 & Layer 2 from day one:
+
+### A. Retained & Declarative Widget Toolkits (SwiftUI, Compose, Qt Quick / QML, GTK 4, WinUI 3, Flutter)
+- **In-Place `FyreNodeID` Reconciliation (§4.1 & §4.4):** Never tear down and rebuild the native widget tree on incremental commits (`!documentReset`), `Hover`/`Focus`/`Key` events, or Source Inspector tab switches. Never call `navigate()` / full `ResetDocument` on form edits.
+- **`FyreTextDraftState` Editing Guard (§4.4):** Track in-flight local edits and active IME composition per text node so matching host `SetControlState` echoes never reset cursor position or abort IME, and pure cursor movement never emits `EditControl`.
+- **Durable Two-Way Bindings (§4.4):** On QML/retained toolkits, use `Binding` / `onIncomingChanged` guards — never overwrite `checked:`, `value:`, or `visible:` imperatively (which permanently breaks bindings after the first interaction or `Escape` dismissal).
+- **1:1 Parser↔Renderer Style Keys & `@supports` Truth (§3.4 & §6.4):** Never emit parsed modifier keys (e.g., C++ `ModifierParser` maps) that the renderer (e.g., QML `FyreNodeRenderer`) does not read, and never return `true` from `crane_supports_probe_fn` for unimplemented/stubbed modifiers.
+- **Scoped Layout Isolation & Exact Key Consumption (§4.4):** Isolate nested `BoxScope`/`RowScope`/`ColumnScope` containers so parent scope modifiers never leak inward; mark handled key events consumed at the target node so keys never bubble `N×` up ancestor wrappers.
+- **Resource & URL Hygiene (§4.3 & §5.3):** Evict GTK `CssProvider`s and GPU textures deterministically outside render passes; reuse shared `URLSession` / `OkHttpClient` instances; enforce `SafeAttributes::sanitizeUrl()` on every `<Link>` click before navigation or external `UriLauncher`.
+
+### B. Immediate-Mode & GPU-Rendered Desktop Toolkits (Dear ImGui, GPUI, Iced, Slint)
+- **HiDPI / Retina Vector Typography (§10.5):** Rasterize crisp vector/TTF fonts at `DisplayFramebufferScale` / device pixel ratio — NEVER ship 1x bilinear-upscaled bitmap fonts or unscaled 13px bitmap defaults on HiDPI displays. Load a genuine monospace font family for Source Inspectors.
+- **Out-of-Pass GPU / Atlas Mutations (§4.3):** Rebuild `ImFontAtlas` and upload/destroy GPU textures strictly outside locked render/frame-recording passes.
+- **Desktop OS Chrome & Non-Clobbering Resize (§10.5):** Set `TitlebarOptions.title` / live OS window title on navigation, enforce `window_min_size`, install the native macOS menu bar (`App`/`File`/`Edit`/`View`/`History` with `⌘Q`/`⌘W`/`⌘C`/`⌘X`/`⌘V`/`⌘A`/`⌘R`/`⌘I`), call `flushStorage()` + `shutdown()` on last-window-close (zero zombies), wire live OS resize to `setViewport()` + `setClientProfile()` without clobbering user Light/Dark theme, ensure WCAG AA contrast in both Light and Dark themes (banning hardcoded hex colors), and wire native mouse-wheel/trackpad scrolling on every scrollable container.
+
+### C. JVM / Android / Kotlin Toolkits
+- **JNI Handle Lifetime Locks (§4.3):** Guard every native `Long` handle with a `ReentrantReadWriteLock` (read lock on API calls, exclusive write lock + zeroing on `destroy()`) to eliminate concurrent use-after-free crashes.
+- **Zero `runBlocking` on Main/UI Dispatchers (§4.3 & §8.1):** Run capability hooks (`FILE_PICKER`, `MOTION`, `GEOLOCATION`), network/image/font fetches, and Tier-2 lifecycle disk cache I/O on background dispatchers — blocking `Dispatchers.Main` causes permanent activity-result deadlocks and frame stutters.
+
+### D. Rust & Go Clients (GUI & TUI)
+- **Zero Unwind Across FFI / cgo (§4.3):** Wrap EVERY Rust `unsafe extern "C"` callback trampoline in `std::panic::catch_unwind` and EVERY Go `//export` callback trampoline in `defer/recover()`. Restore terminal raw mode via drop guards / panic hooks on TUI.
+- **GC-Cycle Teardown (§4.3):** On `Close()` / `shutdown()`, clear all bridge callback hooks (`setDelegate(nil)`, `setCapabilityHook(nil)`, etc.) **before** releasing native handles.
+- **Live Capability I/O & Canonical IDs (§8.1–§8.2):** Wire live OS/terminal I/O in production/showcase runners (never `writer == nil` lying `[Copied!]` or `emit_to_stdout: false`), register exact canonical dot-separated IDs (`fyre.clipboard`, `fyre.filePicker`, `fyre.share`, `fyre.haptics` — never `file_picker` / `file-picker`), and render real `<head>` lifecycle VML templates instead of hardcoded fallback cards (§9.3).
+
+### E. Real Multi-Frame Interactive Verification (`SPEC.md` §12.1 Category 11)
+- Never rely on hollow tests asserting only `node_count > 0`, `pixels > 1000`, hidden controller fields, or a single `reconcile()`. Drive real multi-frame UI interactions (button clicks mutating rendered widget text, multi-character typing with Backspace/Enter/cursor/IME/`SetControlState` echoes preserving exact native widget identity, wheel scrolling, tab switching, modal open → `Escape` → reopen, lifecycle recovery, live resize updating non-zero `GeometrySnapshot` bounds) and visually inspect real Light & Dark frames.

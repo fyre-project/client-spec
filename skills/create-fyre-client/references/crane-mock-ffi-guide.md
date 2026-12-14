@@ -1,6 +1,6 @@
 # Linking `fyre-project/crane-mock` (`v0.2.0`) & `FYRE_WIRE_V1` Codec Guide
 
-All Fyre clients share one compiled Zig 0.16.0 mock Crane engine: **`https://github.com/fyre-project/crane-mock`** (`v0.2.0`, aligned with **[`SPEC.md`](https://github.com/fyre-project/client-spec/blob/main/SPEC.md)** §3–§4).
+All Fyre clients share one compiled Zig 0.16.0 mock Crane engine: **`https://github.com/fyre-project/crane-mock`** (`v0.2.0`, aligned with **[`SPEC.md` v1.1.0](https://github.com/fyre-project/client-spec/blob/main/SPEC.md)** §3–§4 & §8).
 
 ## 1. Pre-Built Assets (`dist/` & GitHub Releases)
 
@@ -66,6 +66,7 @@ All integers and IEEE-754 floats are **little-endian**. Zero external serializat
 - **`ElementDefinitionSpec`:**
   `str tag_name` · `str_list observed_attributes` · `bool form_associated` · `u8 control_state_schema` (`0..7`) · `str default_aria_role` · `str_list template_slots` · `bool context_specific_modifiers` · `str_list js_properties` · `str_list js_methods` · `str_list dispatched_events`
 - **Status codes on `register_dialect_manifest`:** `CRANE_MOCK_ERR_PARSE_FAILED (4)` for corrupt wire/bad magic/invalid schema tag; `CRANE_MOCK_ERR_INVALID_ARGUMENT (1)` for empty/control-char `dialect`, invalid `tag_name`, or any of the 8 exact lowercase reserved envelope tags (`vml`, `head`, `body`, `script`, `style`, `link`, `title`, `meta` — PascalCase `<Link>` and `<Title>` MUST pass!).
+- **1:1 Manifest & `@supports` Truth (`SPEC.md` §3.4 & §6.4):** Every element in `DialectManifest.elements` and every modifier in `DialectManifest.modifiers` (or returning `true` from `crane_supports_probe_fn`) MUST genuinely render/apply on the native toolkit (zero unimplemented stubs, zero C++↔QML / parser↔renderer key drift, zero ghost modifiers). Every ID in `capability_ids` MUST use the exact canonical dot-separated form (`fyre.clipboard`, `fyre.filePicker`, `fyre.share`, `fyre.haptics`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications` — forbidding `file_picker` / `file-picker` drift) and connect to live OS/terminal I/O in production apps.
 
 ### `DevToolsOptions` & `DevToolsInfo` (`v0.2.0` — `SPEC.md` §11.3)
 - **`DevToolsOptions`:** `bool enabled` · `str host` · `u16 port` · `bool enable_mcp` · `u16 mcp_port`
@@ -94,3 +95,24 @@ Always encode and decode `SubtreeNode` using an explicit heap stack so **2,000-d
 
 ### Safety Tip for DAG Inputs in Host Languages
 If a host language allows constructing shared-reference DAG `SubtreeNode`s in memory (e.g., 32-level binary DAG tests), run an iterative `seenIDs` check before encoding to `FYRE_WIRE_V1` so duplicate-ID DAGs are rejected in O(N) without exponential expansion (`FYRE-BRIDGE-001`).
+
+---
+
+## 4. Cross-Boundary FFI, Threading & Resource Safety Mandates (`SPEC.md` §4.3 & §8.1)
+
+Every Layer-1 bridge and Layer-2 hook MUST enforce these non-negotiable safety invariants:
+
+1. **Zero Unwind Across FFI / cgo / JNI:**
+   - **Rust:** Wrap EVERY `unsafe extern "C"` callback trampoline (`on_event`, `probe_fn`, `dynamic_route_fn`, `capability_invoke_fn`, `native_function_fn`, `input_hook`, `dialog_hook`, `profile_hook`, `destroy_ctx`) in `std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ...))`. Never allow a Rust panic to unwind across C ABI frames (process abort + corrupted raw terminals).
+   - **Go:** Wrap EVERY `//export` cgo callback trampoline with `defer func() { if r := recover(); r != nil { ... } }()`.
+   - **C++ / JNI:** Wrap C++ `extern "C"` trampolines in `try { ... } catch (...)`; clear pending JVM exceptions (`ExceptionCheck` / `ExceptionClear`) in JNI callbacks before returning to Zig.
+2. **Zero Blocking I/O or `runBlocking` on UI / Render / Main Threads:**
+   - Capability invoke hooks (`crane_capability_invoke_fn`), HTTP/disk image & font fetches, and Tier-2 `<head>` lifecycle disk cache I/O MUST execute off the UI/render/Main thread.
+   - NEVER call Kotlin `runBlocking` or wait synchronously on a Main/UI dispatcher inside a capability hook (prevents permanent `FILE_PICKER` / `MOTION` deadlocks and 60/120 fps frame hitches).
+3. **Handle Lifetime Read/Write Guards (UAF Prevention):**
+   - Guard every native FFI/JNI/cgo handle (`crane_mock_host_t*`, `crane_geometry_t*`) with a read/write lifecycle lock (`ReentrantReadWriteLock`, `std::shared_mutex`, `sync.RWMutex`, `RwLock`): API calls hold a shared/read lock and check liveness; `destroy()` / `Close()` acquires an exclusive write lock, zeroes the handle, and only then invokes `crane_mock_host_destroy` / `crane_geometry_destroy`.
+4. **GC-Cycle Breakage on `Close()` / `shutdown()`:**
+   - Before releasing or destroying a host handle, explicitly clear all installed callbacks (`set_delegate(NULL)`, `set_capability_hook(NULL)`, `set_native_function_hook(NULL)`, `set_dialect_capabilities(..., NULL)`) so `destroy_ctx` fires and breaks callback-to-host GC cycles deterministically.
+5. **Deterministic GPU, Font, CSS & HTTP Resource Hygiene:**
+   - Pair every GPU texture, GTK `CssProvider`, `ImFontAtlas` rebuild, and HTTP session with deterministic eviction/cleanup strictly **outside** locked render passes, and reuse shared HTTP clients (never leaking a new `URLSession` per request).
+   - Enforce `SafeAttributes::sanitizeUrl()` on every `<Link>` click before navigation or external `UriLauncher` dispatch.

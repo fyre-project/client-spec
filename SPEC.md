@@ -1,6 +1,6 @@
 # Fyre Native Client Specification
 
-**Version:** 1.0.0  
+**Version:** 1.1.0  
 **Status:** Living Normative Specification (supersedes `CLIENT_SPEC.md` v1.0 Draft)  
 **Media Types:** `text/<dialect>+vml` · `text/<dialect>+vss` · `text/vss`  
 **Wire Protocol:** `FYRE_WIRE_V1` (`0x46595201`) · `crane-mock` C ABI `v0.2.0`  
@@ -14,10 +14,10 @@ A **Fyre Native Client** is a thin, idiomatic native UI rendering runtime that c
 
 Whereas [VML 2.0](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md) defines the document markup and [VSS 1.0](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md) defines the stylesheet cascade, **this specification defines the complete engineering contract of the native client itself**:
 
-1. How a client boots, registers its native UI vocabulary as first-class **Custom Elements** in Crane (`DialectManifest`), and negotiates device profiles over RFC 9110 `Accept`.
-2. How the `fyre-bridge` layer exchanges atomic `RenderCommit` batches, bidirectional `FyreInputEvent`s, and live `GeometrySnapshot` measurements over `FYRE_WIRE_V1`.
-3. How the client separates engine-owned VML/VSS parsing from native modifier execution, custom view/modifier/function extensibility, and **privacy-isolated opt-in capability modules**.
-4. How navigation stacks, frozen snapshots, modal dialogs, 4-tier `<head>` offline lifecycle templates, media/fonts, WAI-ARIA accessibility, `FYRE-*` diagnostics, DevTools/MCP, release hardening gates, and the 16-route showcase guarantee uniform quality across every platform family from Apple Vision Pro to monochrome SSH terminals.
+1. How a client boots, registers its truthful native UI vocabulary as first-class **Custom Elements** in Crane (`DialectManifest`), and negotiates device profiles over RFC 9110 `Accept`.
+2. How the `fyre-bridge` layer exchanges atomic `RenderCommit` batches, bidirectional `FyreInputEvent`s, and live `GeometrySnapshot` measurements over `FYRE_WIRE_V1` with zero-unwind FFI safety, non-blocking UI threads, deterministic resource hygiene, and in-place incremental widget reconciliation.
+3. How the client separates engine-owned VML/VSS parsing from truthful native modifier execution (`@supports`), custom view/modifier/function extensibility, and live **privacy-isolated opt-in capability modules**.
+4. How navigation stacks, frozen snapshots, modal dialogs, genuinely rendered 4-tier `<head>` offline lifecycle templates, media/fonts, native OS/HiDPI display craft, WAI-ARIA accessibility, `FYRE-*` diagnostics, DevTools/MCP, release hardening gates, and multi-frame interactive conformance tests + the 16-route showcase guarantee uniform quality across every platform family from Apple Vision Pro to monochrome SSH terminals.
 
 ### Document Status & Conformance Keywords
 
@@ -48,8 +48,8 @@ The key words `MUST`, `MUST NOT`, `REQUIRED`, `SHALL`, `SHALL NOT`, `SHOULD`, `S
 4. [Engine, Session, Tree Store & Wire Bridge API](#4-engine-session-tree-store--wire-bridge-api)
    - [4.1 Core Runtime Object Contracts](#41-core-runtime-object-contracts)
    - [4.2 Normative Wire Enumerations & Payloads (`FYRE_WIRE_V1`)](#42-normative-wire-enumerations--payloads-fyre_wire_v1)
-   - [4.3 Threading, Locking & Memory Ownership Invariants](#43-threading-locking--memory-ownership-invariants)
-   - [4.4 Atomic Commits, Stack Safety, Memory Pressure & Application Lifecycle](#44-atomic-commits-stack-safety-memory-pressure--application-lifecycle)
+   - [4.3 Threading, Locking, FFI & Resource Safety Invariants](#43-threading-locking-ffi--resource-safety-invariants)
+   - [4.4 Atomic Commits, Incremental Reconciliation, Stack Safety, Memory Pressure & Application Lifecycle](#44-atomic-commits-incremental-reconciliation-stack-safety-memory-pressure--application-lifecycle)
 5. [VML 2.0 Client-Side Parsing, Sanitization & Responsibility Boundary](#5-vml-20-client-side-parsing-sanitization--responsibility-boundary)
    - [5.1 Crane Core vs. Native Client Parsing Boundary](#51-crane-core-vs-native-client-parsing-boundary)
    - [5.2 Cold-Start `<head>` Envelope Extraction](#52-cold-start-head-envelope-extraction)
@@ -80,6 +80,7 @@ The key words `MUST`, `MUST NOT`, `REQUIRED`, `SHALL`, `SHALL NOT`, `SHOULD`, `S
     - [10.2 Asynchronous Media (`FyreImageLoader` & `<AsyncImage>`)](#102-asynchronous-media-fyreimageloader--asyncimage)
     - [10.3 Declarative Animations & Reduced Motion](#103-declarative-animations--reduced-motion)
     - [10.4 WAI-ARIA Accessibility, Bidirectional Focus, Scroll & Live Geometry](#104-wai-aria-accessibility-bidirectional-focus-scroll--live-geometry)
+    - [10.5 Native OS & Display Craft Contract](#105-native-os--display-craft-contract)
 11. [Diagnostics Taxonomy, DevTools, MCP & Release Hardening](#11-diagnostics-taxonomy-devtools-mcp--release-hardening)
     - [11.1 Normative `FYRE-*` Diagnostic Catalog](#111-normative-fyre--diagnostic-catalog)
     - [11.2 Deduplication Ring, Logging Sink & `stderr` Mirroring](#112-deduplication-ring-logging-sink--stderr-mirroring)
@@ -160,16 +161,16 @@ Because Fyre spans every native UI ecosystem from spatial headsets to headless S
    - Unsupported media/font directives MUST degrade to safe text/alt fallbacks (`<AsyncImage>` renders its `phase.failure` slot or `alt` text; `<FontFace>` on TUI logs informational skip or no-ops cleanly).
 3. **Mandatory Cross-Class Core (NEVER Skippable):** Every conformant client — regardless of Conformance Class — MUST implement:
    - Single-token dialect normalization (§2)
-   - Boot-time `DialectManifest` registration & exact case-preserving tag lookup (§3)
-   - All 13 `RenderOp`s, all 8 `FyreInputEvent`s, all 8 `ControlState` schemas, atomic commit sequencing, and iterative 2,000-depth stack safety (§4)
-   - `SafeAttributes` sanitization (`FYRE-ATTR-001`) and view fault isolation (`FYRE-VIEW-001`) (§5)
-   - Bounded, LRU-cached native `ModifierParser` + `@supports` probe callback (§6)
+   - Boot-time truthful `DialectManifest` registration & exact case-preserving tag lookup (§3)
+   - All 13 `RenderOp`s, all 8 `FyreInputEvent`s, all 8 `ControlState` schemas, atomic commit sequencing, iterative 2,000-depth stack safety, in-place incremental widget reconciliation with cursor/IME preservation, durable bindings, zero-unwind FFI safety, and non-blocking UI threads (§4)
+   - `SafeAttributes` sanitization (`FYRE-ATTR-001`, including `<Link>` URL validation) and view fault isolation (`FYRE-VIEW-001`) (§5)
+   - Bounded, LRU-cached native `ModifierParser` + truthful lock-free `@supports` probe callback (§6)
    - Extensibility APIs for custom views, custom modifiers, custom stylesheets, `$binding`, `CustomEvent`, and `NativeFunction` (§7)
-   - Capability registry wired to the host invocation hook (§8)
-   - `NavigationCoordinator`, history traversal, dialogs, and 4-tier `<head>` lifecycle templates with per-origin disk cache (§9)
-   - WAI-ARIA metadata preservation, bidirectional focus, scroll metrics, and live `GeometrySnapshot` updates (§10)
+   - Live capability registry using canonical `fyre.*` IDs wired to real OS/terminal I/O and the host invocation hook (§8)
+   - `NavigationCoordinator`, history traversal, dialogs, and genuinely rendered 4-tier `<head>` lifecycle templates with async per-origin disk cache (§9)
+   - WAI-ARIA metadata preservation, bidirectional focus, scroll metrics, live `GeometrySnapshot` updates, and Native OS & Display Craft standards (§10)
    - Structured `FYRE-*` diagnostics + DevTools/MCP bridge + Release hardening gates (§11)
-   - Conformance test suite + 16-route showcase + starter app (§12)
+   - 11-category conformance test suite (including multi-frame interactive UI verification) + 16-route showcase + starter app (§12)
 
 ### 1.4 Reference 5-Client Conformance Matrix
 
@@ -272,6 +273,8 @@ Whenever any runtime-mutable OS, window, terminal, or accessibility property cha
 3. **`setCSSEnv(tabID, cssEnv)`** — Updates `{ safe_area_top, safe_area_bottom, safe_area_leading, safe_area_trailing, keyboard_inset_bottom, preferred_text_scale }` (advancing Crane's `cssEnvironmentRevision`).
 4. **`setPreferences(userPreferences)`** — Updates `{ color_scheme, reduced_motion, high_contrast }` for `prefers-color-scheme`, `prefers-reduced-motion`, and `prefers-contrast`.
 5. **`setVisibility(tabID, visible)`** — Updates document system visibility (`document.visibilityState` / `visibilitychange`).
+
+> **Non-Clobbering Resize Invariant (§10.5):** Pushing live OS resize updates (`setViewport` + `setClientProfile`) MUST preserve any active user-selected Light/Dark theme override rather than resetting `color-scheme` back to system/default values.
 
 ---
 
@@ -461,6 +464,14 @@ ElementDefinitionSpec :=
 
 **Duplicate Tag Precedence:** If a manifest contains multiple `ElementDefinitionSpec` entries with the **same exact** `tag_name`, the **latest** entry wins in exact `lookup(name)` (supporting app-level overrides of built-in elements). In the O(1) ASCII case-insensitive `suggest(name)` index, the **first** canonical casing wins when distinct-cased tags exist (e.g., `"CustomInput"` before `"custominput"`).
 
+#### 1:1 Manifest Truth & Anti-Stub Contract
+Every `ElementDefinitionSpec` published in `DialectManifest.elements` and every modifier listed in `DialectManifest.modifiers` MUST correspond 1:1 to a genuinely implemented native view builder or modifier handler that visibly renders or applies its behavior on the target UI toolkit:
+
+1. **No Unimplemented Stubs:** Clients MUST NOT register placeholder/no-op view builders or stub modifier handlers in `DialectManifest` solely to inflate dialect parity or silence diagnostics.
+2. **No Silent Parser↔Renderer Key Drift:** Every style/property key emitted by a client's native `ModifierParser` or backend layer (e.g., C++ `ModifierParser` property maps consumed by QML `FyreNodeRenderer`, or Rust style tokens consumed by the renderer) MUST be read and applied by the native view renderer. Advertising a parsed key that the renderer silently ignores is a spec violation.
+3. **Truthful Omission Rule:** If an element or modifier is not implemented on the target toolkit or active OS version, it MUST NOT be registered in `DialectManifest` and MUST return `false` from `crane_supports_probe_fn` (§6.4), allowing VML/VSS authors to degrade cleanly via `@supports (...)` and `FYRE-TAG-001` / `FYRE-MOD-001`.
+4. **Canonical Capability Honesty:** Every entry in `DialectManifest.capability_ids` MUST use the exact canonical dot-separated ID (`fyre.clipboard`, `fyre.filePicker`, `fyre.share`, `fyre.haptics`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications`) and MUST be backed by live OS/terminal I/O in production/showcase builds (§8.1).
+
 ### 3.5 Boot-Time Immutability & Pre-Start Registration Contract
 
 Native Fyre clients are compiled binaries: adding new native UI views, native modifiers, or compiled OS capability bridges requires compiling and shipping a client build rather than hot-reloading code at runtime. Consequently, the dialect vocabulary is **fixed at boot time**:
@@ -508,12 +519,14 @@ Every Fyre client MUST expose the following six core abstractions (adapted to ho
 3. **`FyreTabSession` (Layer 2 — Per-Tab State):**
    - Owns one `FyreNodeStore`, one `NavigationCoordinator`, one `GeometrySnapshot`, one `ConnectionState`, one FIFO `pendingDialogs` queue, and an optional active `frozenSnapshot` / error banner.
    - Dispatches user interactions (`activate`, `editControl`, `key`, `ime`, `focus`, `hover`, `dispatchCustomEvent`, `mutateBoundAttribute`) to `FyreEngineHost` while suppressing interactive events when rendering a frozen snapshot (`FYRE-EVT-002`).
+   - MUST route form control edits exclusively through `InputEvent.EditControl` / `InputEvent.AttributeMutation` (NEVER triggering `navigate()` or a full `ResetDocument` on form input changes — see §4.4).
 4. **`FyreNodeStore` (Layer 2 — Reactive Document Mirror):**
    - Maintains `rootID: NodeID?`, `nodes: Map<NodeID, FyreNode>`, `focusedNodeID: NodeID?`, and `lastAppliedSequence: UInt64`.
    - Applies sequenced `RenderCommit` batches atomically (all-or-nothing validation before mutation where possible, or rollback/resync on error).
+   - MUST preserve existing `FyreNode` instances and native widget identities keyed by `FyreNodeID` across all incremental commits (`!documentReset`); full-tree native widget teardown on incremental commits, raw `Hover`/`Focus`/`Key` events, or shell UI state changes (such as Source Inspector tab switches) is strictly FORBIDDEN (§4.4).
 5. **`FyreNode` (Layer 2 — Fine-Grained Observable Node):**
    - Stores `id`, `kind`, `tagName`, `textValue`, `attributes`, `controlState`, `interactionStates`, `resolvedStyleStatements`, `parentID`, `childIDs`, and cached parsed modifier representation invalidated when `resolvedStyleStatements`, `attributes["style"]`, or `modifierGeneration` changes.
-   - MUST trigger fine-grained UI invalidation so updating one leaf node's text or attribute does NOT force unrelated sibling subtrees to rebuild.
+   - MUST trigger fine-grained UI invalidation so updating one leaf node's text, control state, interaction bitmask, or attribute updates only that widget in place without rebuilding unrelated sibling subtrees or dropping active keyboard focus / IME composition.
 6. **`FyreNodeSnapshot` (Layer 2 — Immutable Back-Stack Freeze):**
    - Deep, immutable value copy of the current `FyreNodeStore` root tree used for smooth swipe-back transitions without mutating or keeping live DOM bindings active.
 
@@ -540,7 +553,7 @@ All `FYRE_WIRE_V1` payloads use little-endian encoding, magic `0x46595201` on `R
 | `3` | `set_attribute` | `u64 node_id`, `str name`, `str value` | Insert or update exact-cased attribute `name`; invalidate node style cache if `name == "style"` or `attr()` references `name` |
 | `4` | `remove_attribute` | `u64 node_id`, `str name` | Remove exact-cased attribute `name`; invalidate style cache if affected |
 | `5` | `set_text` | `u64 node_id`, `str text` | Replace `node.textValue`; notify only affected node / parent `<Text>` |
-| `6` | `set_control_state` | `u64 node_id`, `ControlState state` | Reconcile authoritative control state (honoring server rollbacks over local typing drafts) |
+| `6` | `set_control_state` | `u64 node_id`, `ControlState state` | Reconcile authoritative control state while preserving active IME composition and matching in-flight local edits (`FyreTextDraftState`, §4.4); apply genuinely divergent server rollbacks cleanly |
 | `7` | `set_focus` | `opt_u64 node_id` | Programmatically move native focus to `node_id` (or blur if `null`), suppressing echo feedback loops |
 | `8` | `set_interaction_states` | `u64 node_id`, `u32 states` | Replace `InteractionStates` bitmask (drives `:hover`, `:active`, `:focus`, `:disabled`, `:checked`) |
 | `9` | `scroll_to` | `u64 node_id`, `f64 x`, `f64 y`, `bool animated` | Scroll target container to `(x, y)` (sanitizing non-finite coordinates; suppressing animation when `reducedMotion == true`) |
@@ -586,7 +599,7 @@ All `FYRE_WIRE_V1` payloads use little-endian encoding, magic `0x46595201` on `R
 | `6` | `CRANE_EVENT_CONNECTION_STATE` | `u8 tag (0=launch,1=connecting,2=connected,3=disconnected(opt_str),4=error(NavigationFailure))` |
 | `7` | `CRANE_EVENT_FONT_FACE` | `str family`, `opt_str source_url`, `u16 weight`, `u8 style (0..2)`, `u8 display (0..4)`, `opt_str data`, `opt_str file_extension` |
 
-### 4.3 Threading, Locking & Memory Ownership Invariants
+### 4.3 Threading, Locking, FFI & Resource Safety Invariants
 
 1. **Lock-Free FIFO Callback Dispatch:** Engine hosts (`crane-mock` and Crane) ALWAYS deliver delegate events (`on_event`) and invoke hooks (`dynamic_route_fn`, `probe_fn`, `capability_invoke_fn`, `native_function_fn`, `input_hook`, `dialog_hook`, `profile_hook`, `destroy_ctx`) **after releasing internal engine locks**, in strict FIFO order.
 2. **No Re-Entrant Calls Under Client Locks:** Native client bridges MUST NOT invoke `crane_mock_host_*` or `crane_tab_*` while holding an outer mutex that a synchronous callback (`on_event` or `probe_fn`) might acquire. Real Crane explicitly returns `CRANE_ERR_WRONG_THREAD` if a tab call is issued re-entrantly from its Browser event thread (with the documented exception of `crane_tab_answer_dialog`).
@@ -594,9 +607,27 @@ All `FYRE_WIRE_V1` payloads use little-endian encoding, magic `0x46595201` on `R
    - Every `crane_bytes_t` slice passed into a callback is **borrowed** for the callback duration only; the bridge MUST decode or copy its bytes synchronously before returning.
    - Every `crane_owned_bytes_t` returned by `crane_*` MUST be freed with `crane_bytes_free(bytes)` (safe on `{NULL, 0}`).
    - Every embedder callback returning owned bytes back to Zig (`dynamic_route_fn`, `capability_invoke_fn`, `native_function_fn`) MUST allocate the returned buffer via `crane_alloc_bytes(len)`.
-4. **UI-Thread Isolation:** All UI/tree-store mutations MUST execute on the toolkit's designated UI thread/actor (`@MainActor` in SwiftUI, Compose `Main` dispatcher, Qt GUI thread, Bubble Tea `Update` loop, Ratatui main loop). Potentially blocking C ABI calls (such as `navigate`, `reload`, or disk I/O) SHOULD be dispatched off the UI thread when synchronous execution could stall frame rendering, while preserving strict per-tab FIFO commit ordering.
+4. **Zero Unwind Across FFI / cgo / JNI Boundaries:**
+   - Unwinding a host-language panic or exception across a C ABI frame is undefined behavior / process abort (and on TUI clients leaves the terminal stuck in raw/alternate-screen mode).
+   - **Rust:** Every `unsafe extern "C"` callback trampoline (`on_event`, `probe_fn`, `dynamic_route_fn`, `capability_invoke_fn`, `native_function_fn`, `input_hook`, `dialog_hook`, `profile_hook`, `destroy_ctx`) MUST wrap its entire body in `std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ...))`, converting any panic into a safe fallback return (`false`, empty/error `crane_owned_bytes_t`, or structured diagnostic).
+   - **Go:** Every `//export` cgo callback trampoline MUST install `defer func() { if r := recover(); r != nil { ... } }()` so Go panics never unwind across C frames.
+   - **C++ / JNI:** C++ `extern "C"` trampolines MUST wrap bodies in `try { ... } catch (...)`; JNI callbacks MUST check and clear pending JVM exceptions (`ExceptionCheck` / `ExceptionClear`) before returning to native code.
+   - **TUI Raw-Mode Safety:** Terminal clients MUST pair raw-mode / alternate-screen entry with RAII drop guards, panic hooks, and signal cleanup so panics or exits always restore normal terminal state.
+5. **UI-Thread Isolation & Zero Blocking I/O or `runBlocking` on UI / Render / Main Threads:**
+   - All UI widget and `FyreNodeStore` mutations MUST execute on the toolkit's designated UI thread/actor (`@MainActor` in SwiftUI, Compose `Main` dispatcher, Qt GUI thread, Bubble Tea `Update` loop, Ratatui main loop).
+   - **Strictly FORBIDDEN on UI / Render / Main Threads:** Clients MUST NEVER execute blocking network requests, synchronous disk I/O, or blocking bridge waits such as Kotlin `runBlocking` on a Main/UI/Render dispatcher or frame callback:
+     - **Capability invoke hooks** (especially UI-interactive or sensor capabilities such as `fyre.filePicker`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications`) MUST execute asynchronously / off-main without blocking the UI thread via `runBlocking` (avoiding permanent `FILE_PICKER`/`MOTION` main-thread deadlocks where an Android/OS callback waits on the very Main dispatcher being blocked).
+     - **HTTP & disk media/font fetching** (`FyreImageLoader`, `FyreFontRegistry`) MUST execute on background worker threads/executors and deliver decoded results back to the UI thread asynchronously.
+     - **Tier-2 `<head>` lifecycle disk cache I/O** (§9.3) MUST perform file reads/writes asynchronously off the UI/render thread so commit application never stalls 60/120 fps frame rendering.
+6. **Handle Lifetime Read/Write Guards & GC-Cycle Teardown:**
+   - **UAF-Safe Native Handle Locks:** Every wrapper around a native FFI/JNI/cgo handle (`crane_mock_host_t*`, `crane_geometry_t*`) MUST guard access with a lifecycle read/write lock (`ReentrantReadWriteLock`, `std::shared_mutex`, `sync.RWMutex`, `RwLock`) or equivalent atomic lifetime barrier: regular API calls acquire a shared/read lock and verify the handle is live, while `destroy()` / `Close()` / `shutdown()` acquires an exclusive write lock, atomically zeroes/invalidates the handle, and only then invokes `crane_mock_host_destroy` / `crane_geometry_destroy` — eliminating use-after-free races on concurrent teardown.
+   - **GC-Cycle Breakage on `Close()` / `shutdown()`:** Before releasing or destroying the native handle, bridges MUST explicitly unregister/clear all registered engine callbacks (`setDelegate(null)`, `setCapabilityHook(null)`, `setNativeFunctionHook(null)`, `setDialectCapabilities(..., null)`, `setInputHook(null)`, etc.) so `destroy_ctx` fires deterministically and breaks cyclic references between native handles and host-language closures / GC roots.
+7. **Deterministic GPU, Font, CSS & Network Resource Hygiene:**
+   - Every dynamically allocated GPU texture (decoded `<AsyncImage>` textures), toolkit stylesheet object (e.g., GTK `CssProvider`), font atlas rebuild (`ImFontAtlas`, `CoreText` descriptors, `QFontDatabase` entries), and HTTP client session (`URLSession`, `OkHttpClient`, `QNetworkAccessManager`) MUST have bounded, deterministic eviction and deallocation.
+   - Clients MUST reuse shared HTTP sessions (never creating an un-invalidated `URLSession` per request, which leaks delegate/socket state).
+   - GPU texture uploads/evictions, `CssProvider` swaps, and `ImFontAtlas` rebuilds MUST occur strictly **outside** locked render / frame-recording passes (preventing GPU driver traps, texture leaks, and unbounded CSS provider accumulation).
 
-### 4.4 Atomic Commits, Stack Safety, Memory Pressure & Application Lifecycle
+### 4.4 Atomic Commits, Incremental Reconciliation, Stack Safety, Memory Pressure & Application Lifecycle
 
 1. **Strict Commit Sequencing & Resync:**
    - `commit.sequence == 0` MUST be rejected as invalid (`FYRE-BRIDGE-001`).
@@ -606,20 +637,39 @@ All `FYRE_WIRE_V1` payloads use little-endian encoding, magic `0x46595201` on `R
    - `FYRE_WIRE_V1` encoding/decoding, `SubtreeNode` cloning, `FyreNodeStore` insertion/teardown, and `FyreNodeSnapshot` construction MUST use **explicit heap stacks** — never unbounded call-stack recursion — so trees at depth **2,000+** succeed cleanly on mobile threads with small stack limits (512 KB–1 MB).
 3. **Intra-Subtree Duplicate ID & DAG Rejection:**
    - Before inserting a `SubtreeNode` (in `ResetDocument` or `InsertSubtree`) or encoding a shared-reference in-memory tree to `FYRE_WIRE_V1`, clients MUST run an iterative `seenIDs` check. Duplicate `NodeID`s within a subtree or DAG cycles MUST be rejected in O(N) without exponential expansion or corrupting existing parent pointers (`FYRE-BRIDGE-001`).
-4. **Memory Pressure & Storage Flush:**
+4. **Incremental Reconciliation Invariants (No Full-Tree Teardown):**
+   - Native UI widgets MUST be keyed by stable `FyreNodeID` and reconciled **in place** on every incremental commit (`!documentReset`).
+   - Clients MUST **NEVER** tear down and recreate the native widget tree on:
+     - Incremental `RenderCommit` batches (`InsertSubtree`, `RemoveNode`, `SetAttribute`, `RemoveAttribute`, `SetText`, `SetControlState`, `SetFocus`, `SetInteractionStates`, `SetResolvedStyles`, `SetInternedStyles`),
+     - Raw `Hover`, `Focus`, or `Key` input events, or
+     - Shell chrome state transitions such as switching Source Inspector tabs or toggling diagnostic overlays.
+   - **No `navigate()` / Full `ResetDocument` on Form Control Edits:** Clients and showcase route handlers MUST **NEVER** call `navigate()` or emit a full `ResetDocument` in response to form control edits (`TextField`, `Toggle`, `Checkbox`, `Slider`, `Stepper`, `Picker`, `DatePicker`, `ColorPicker`). Doing so wipes active keyboard focus, destroys IME state, causes visual flicker, and pollutes back-stack history. Form edits MUST propagate via `InputEvent.EditControl` (`tag = 1`) or `InputEvent.AttributeMutation` (`tag = 7`) and reconcile via targeted incremental `RenderOp`s.
+5. **Typing, Cursor & IME Draft Preservation (`FyreTextDraftState` Contract):**
+   - Editable text controls (`<TextField>`, `<SecureField>`, `<TextEditor>`, `<TextInput>`) MUST guard local editing state using a per-node draft tracker modelled on `FyreTextDraftState`:
+     - Record in-flight local edits (draft text, selection/caret range, pending echo value, and active IME composition flag).
+     - When an incoming `RenderOp.SetControlState` echo matches the in-flight local edit OR arrives while an IME composition session (`compositionstart` through `compositionend`) is active, the client MUST **NEVER** reset the native widget's text buffer, abort IME composition, or jump the cursor/selection range.
+     - Only apply a host `SetControlState` mutation to a focused text control when the incoming value genuinely diverges from the in-flight draft outside active IME composition (e.g., server-side formatting, validation rollback, or clear button).
+     - Pure cursor or selection movement without a text value change MUST **NEVER** emit `InputEvent.EditControl` (`tag = 1`) as a spurious edit loop.
+6. **Durable Two-Way Bindings on Retained Toolkits:**
+   - Retained and declarative-property UI toolkits (e.g., Qt Quick / QML, GTK 4, WinUI 3, AppKit/UIKit) MUST synchronize host control state and modal visibility using **durable two-way bindings** or guarded change handlers (such as QML `Binding` objects or `onIncomingChanged` guards).
+   - Clients MUST **NEVER** use destructive one-shot imperative assignments (e.g., QML `checked = ...`, `value = ...`, or `visible = ...` that silently overwrite and destroy a declarative binding expression), which bricks interactive controls or prevents modals/dialogs from reopening after the first interaction or `Escape` dismissal.
+7. **Scoped Layout Isolation & Exact Key Event Consumption:**
+   - **Scoped Layout Isolation:** Nested layout containers (`Box`/`ZStack`, `Row`/`HStack`, `Column`/`VStack`, `Grid`) MUST isolate their layout scopes cleanly so parent scope properties or receivers (such as Compose `BoxScope`, `RowScope`, `ColumnScope` alignment/weight modifiers) NEVER leak into nested descendant containers of a different layout type.
+   - **Exact Key Event Consumption:** Native keyboard handlers MUST mark handled key events as consumed at the target control/scope and MUST NOT let a single keystroke bubble up through `N` ancestor container handlers — preventing `N×` duplicate character entry, `N×` shortcut firing, or `N×` `InputEvent.Key` amplification.
+8. **Memory Pressure & Storage Flush:**
    - Clients MUST expose `handleMemoryPressure(level)` (`0 = warning`, `1 = critical`) forwarding `notifyMemoryPressure(level)` to the host AND trimming client-side caches (`ModifierParser` LRU, `FyreImageLoader` decoded cache, `NavigationCoordinator` frozen snapshots, and `FyreNodeStore.shrinkIfNeeded()`).
    - Clients MUST expose `flushStorage()` (wired to app backgrounding / termination hooks) calling `host.flushStorage()` and flushing pending Tier-2 `<head>` lifecycle cache writes.
-5. **Multi-Window Coordination (`FyreWindowCoordinator`):**
+9. **Multi-Window Coordination (`FyreWindowCoordinator`):**
    - On multi-window conformance classes (desktop, tablet, spatial), `FyreWindowCoordinator` tracks open secondary scenes/windows spawned via `window.open` / `CRANE_EVENT_WINDOW_OPEN`. On single-window targets (TV, wearable, TUI), window-open requests MUST degrade gracefully to in-place navigation or host delegate callback.
-6. **Deep-Link Sanitization (`FyreDeepLinkConfiguration` & `FyreDeepLinkRouter`):**
-   - Incoming Universal Links, App Links, and custom URL schemes MUST pass through `FyreDeepLinkConfiguration.resolve(url)`:
-     - Always reject `javascript:`, `vbscript:`, `data:`, null bytes (`\0`, `%00`), ASCII control bytes (`< 0x20`, `0x7F`), backslashes (`\`, `%5c`), and dot-segment path traversal (`.`, `..`).
-     - Reject userinfo (`user:pass@`) and port overrides on custom-scheme rewrites (`customSchemeToOrigin`).
-     - Enforce `allowedSchemes` (default `["https", "http"]`) and optional `allowedHosts`.
-     - Rejected deep links MUST emit `FYRE-NAV-003` and MUST NOT navigate.
-7. **Bounded Restorable Session State (`FyreRestorableSessionState`):**
-   - Clients MAY persist `{ schemaVersion, url, title, scrollOffsets }` for OS state restoration (e.g., `@SceneStorage`, `SavedStateHandle`, session JSON).
-   - Encoded state MUST be hard-capped at **64 KiB (`65,536` bytes)**. On restore, clients MUST validate `schemaVersion` and re-run URL scheme allowlist validation (`http`/`https` only), dropping corrupt or oversized payloads cleanly with `FYRE-NAV-003`.
+10. **Deep-Link Sanitization (`FyreDeepLinkConfiguration` & `FyreDeepLinkRouter`):**
+    - Incoming Universal Links, App Links, and custom URL schemes MUST pass through `FyreDeepLinkConfiguration.resolve(url)`:
+      - Always reject `javascript:`, `vbscript:`, `data:`, null bytes (`\0`, `%00`), ASCII control bytes (`< 0x20`, `0x7F`), backslashes (`\`, `%5c`), and dot-segment path traversal (`.`, `..`).
+      - Reject userinfo (`user:pass@`) and port overrides on custom-scheme rewrites (`customSchemeToOrigin`).
+      - Enforce `allowedSchemes` (default `["https", "http"]`) and optional `allowedHosts`.
+      - Rejected deep links MUST emit `FYRE-NAV-003` and MUST NOT navigate.
+11. **Bounded Restorable Session State (`FyreRestorableSessionState`):**
+    - Clients MAY persist `{ schemaVersion, url, title, scrollOffsets }` for OS state restoration (e.g., `@SceneStorage`, `SavedStateHandle`, session JSON).
+    - Encoded state MUST be hard-capped at **64 KiB (`65,536` bytes)**. On restore, clients MUST validate `schemaVersion` and re-run URL scheme allowlist validation (`http`/`https` only), dropping corrupt or oversized payloads cleanly with `FYRE-NAV-003`.
 
 ---
 
@@ -640,7 +690,7 @@ Conformant clients backed by Crane or `crane-mock` MUST NOT write a duplicate ge
 
 ### 5.2 Cold-Start `<head>` Envelope Extraction
 
-To render branded `launch`, `connecting`, `disconnected`, and `error` templates before the network or Service Worker responds (Tiers 2–3 in §9.3), the client extracts lifecycle templates by invoking `crane_vml_parse_ex(vml, &next_id, /*extract_envelope=*/true, &wire, &err, &line, &col)` (or its bridge wrapper). Only **direct child elements of `<head>`** carrying `template="launch" | "connecting" | "disconnected" | "error"` are extracted as lifecycle templates (VML 2.0 §5.3).
+To render branded `launch`, `connecting`, `disconnected`, and `error` templates before the network or Service Worker responds (Tiers 2–3 in §9.3), the client extracts lifecycle templates by invoking `crane_vml_parse_ex(vml, &next_id, /*extract_envelope=*/true, &wire, &err, &line, &col)` (or its bridge wrapper). Only **direct child elements of `<head>`** carrying `template="launch" | "connecting" | "disconnected" | "error"` are extracted as lifecycle templates (VML 2.0 §5.3). Extracted templates MUST be genuinely rendered through the client's VML/VSS renderer rather than discarded in favor of hardcoded native fallback cards (§9.3).
 
 ### 5.3 `SafeAttributes` Sanitization Contract
 
@@ -649,7 +699,7 @@ Native UI toolkits frequently assert, trap, or exhibit undefined layout behavior
 1. **Finite Numbers:** Parse decimal numbers after trimming surrounding ASCII whitespace; reject `NaN`, `Infinity`, `-Infinity`, hex floats, and non-numeric strings with a `FYRE-ATTR-001` warning and safe default fallback.
 2. **Non-Negative Extents:** Dimensions (`width`, `height`, `spacing`, `cornerRadius`, `lineWidth`, `padding`) MUST clamp or reject negative/non-finite values (`FYRE-ATTR-001`).
 3. **Safe Closed Ranges:** Numeric range controls (`<Slider>`, `<Stepper>`, `<Gauge>`) MUST accept both dialect range syntax (e.g., `in="0...100"`) and explicit `min`/`max` attributes; inverted bounds (`min > max`) MUST be normalized safely (`min <= max`, or fallback default range) with a `FYRE-ATTR-001` warning.
-4. **URL Scheme Allowlists:** Navigation links, `<AsyncImage>`, `<Link>`, `<ShareLink>`, and `<FontFace>` MUST validate URLs against safe schemes (`http`, `https`; optional `data:` ONLY where explicitly permitted for images/fonts, and local bundle paths for bundled assets). Schemes `javascript:`, `vbscript:`, remote `file:`, control characters, and path-traversal segments MUST be rejected with `FYRE-ATTR-001`.
+4. **URL Scheme Allowlists & Mandatory `<Link>` Click Sanitization:** Navigation links, `<AsyncImage>`, `<Link>`, `<ShareLink>`, and `<FontFace>` MUST validate URLs via `SafeAttributes::sanitizeUrl()` against safe schemes (`http`, `https`; optional `data:` ONLY where explicitly permitted for images/fonts, and local bundle paths for bundled assets). Schemes `javascript:`, `vbscript:`, remote `file:`, null/control characters, and path-traversal segments MUST be rejected with `FYRE-ATTR-001`. Every `<Link>` click/activation handler MUST enforce `SafeAttributes::sanitizeUrl()` **before** invoking `navigate()` or launching an external OS `UriLauncher` / browser intent.
 5. **Boolean Semantics (VML 2.0 §3.4):**
    - *Presence booleans* (`disabled`, `hidden`, `autofocus`, `decorative`): absent / `"false"` / `"0"` → `false`; `""` / matching attribute name / `"true"` / `"1"` → `true`.
    - *Explicit-value booleans* (`isOn`, `showsIndicators`, `isExpanded`, `aria-*`): require explicit `"true"` or `"false"` to override the element's default.
@@ -732,9 +782,12 @@ To evaluate VSS `@supports (<modifier-call>)` signature queries accurately (e.g.
 typedef bool (*crane_supports_probe_fn)(void *ctx, crane_bytes_t modifier_statement);
 ```
 
-**Normative Probe Contract:**
-1. **Lock-Free & Pure:** The callback MAY be invoked from any Crane engine thread during VSS stylesheet evaluation. It MUST NOT acquire UI-thread locks, MUST NOT call back into `crane_mock_host_*`, MUST NOT mutate DOM/view state, and MUST NOT emit user-facing warnings for intentionally probed unsupported modifiers.
-2. **Exact Truth Semantics:** Return `true` **if and only if** the client's `ModifierParser` both recognizes the modifier name AND can validly parse and natively execute that exact signature on the current platform & OS version (never returning `true` for a stub/no-op fallback).
+**Normative Probe Contract (1:1 `@supports` Truth Rule):**
+1. **Lock-Free & Pure:** The callback MAY be invoked from any Crane engine thread during VSS stylesheet evaluation. It MUST NOT acquire UI-thread locks, MUST NOT call back into `crane_mock_host_*`, MUST NOT mutate DOM/view state, MUST NOT unwind across FFI (§4.3), and MUST NOT emit user-facing warnings for intentionally probed unsupported modifiers.
+2. **Exact Visual/Behavioral Truth Semantics (Zero Ghost/Dead Modifiers):** Return `true` **if and only if**:
+   - The client's `ModifierParser` recognizes the modifier name AND validates that exact signature/arity/argument types on the current platform & OS version, **AND**
+   - The native toolkit renderer genuinely consumes and visually/behaviorally applies the modifier's effect (zero unimplemented stubs, zero no-op fallback returns, and zero silent parser↔renderer key drift such as a C++ `ModifierParser` producing a property key never read by QML `FyreNodeRenderer`).
+   - Any modifier that is unimplemented, dead, or silently dropped by the renderer MUST NOT appear in `DialectManifest.modifiers` (§3.4) and MUST return `false` from `crane_supports_probe_fn`.
 3. **Engine Memoization:** Crane / `crane-mock` memoizes probe results per `(capabilities_version, normalized_query)` against the boot-time immutable `DialectManifest` / `DialectCapabilities` (§3.5). (In test harnesses that replace the mock manifest, incrementing `capabilities_version` clears the memoization cache.)
 
 ---
@@ -877,6 +930,10 @@ crane_mock_status crane_mock_host_invoke_capability(
   1. Applications register built-in and opt-in capabilities on `FyreElementRegistry` before `FyreEngine.start()` (§3.5).
   2. During `FyreEngine.start()`, each registered capability ID is registered via `host.registerCapabilityID(id)` and included in the boot-time `DialectManifest` (`capability_ids`).
   3. Incoming `crane_capability_invoke_fn` invocations route `(capability_id, method, payload_json)` to the registered provider and return owned UTF-8 JSON allocated with `crane_alloc_bytes` (or `{ "error": "..." }` if unregistered or denied).
+- **Live Capability I/O Honesty & Canonical ID Mandate:**
+  1. **Real OS / Terminal I/O Required in Live Apps:** Layer-2 built-in capabilities MUST be connected to real OS or terminal I/O in live applications and showcase runners. Clients MUST NOT ship disconnected/no-op default wirings that report fake success — specifically forbidding `writer == nil` silently printing `[Copied!]`, `emit_to_stdout: false` in live terminal apps, stubbed OS clipboard/haptics returning `{ "ok": true }` without executing OS/terminal I/O, or dropped `UriLauncher` / external URL open handlers. (Automated unit tests MAY inject an explicit in-memory test double, never as the live runtime default.)
+  2. **Exact Canonical Dot-Separated Capability IDs:** Every client MUST register capabilities under the exact canonical dot-separated IDs: `fyre.clipboard`, `fyre.filePicker`, `fyre.share`, `fyre.haptics`, `fyre.geolocation`, `fyre.motion`, and `fyre.notifications`. Registering drifted or non-canonical identifiers (such as `file_picker` or `file-picker`) in `DialectManifest.capability_ids` is strictly FORBIDDEN.
+  3. **Non-Blocking Execution & Zero-Unwind FFI Safety:** Per §4.3, `crane_capability_invoke_fn` trampolines MUST catch panics/exceptions (`std::panic::catch_unwind`, Go `recover()`, C++ `catch (...)`, JNI exception clear) so errors never unwind across FFI/cgo. Capability handlers MUST NEVER call `runBlocking` or block the UI/Main thread (preventing `FILE_PICKER` / `MOTION` deadlocks when OS activity/sensor callbacks deliver results on the Main dispatcher).
 
 ### 8.2 Standard Capability IDs & Resource Fetchers
 
@@ -901,7 +958,7 @@ Core runtime targets (`FyreSwiftUI`, `fyre-jetpack`, `fyre-qt`, etc.) **MUST NEV
 | `fyre.motion` | `FyreMotion` / `:fyre-motion` / `fyre-motion` | `requestCurrentMotion()` → `{ acceleration{X,Y,Z}, rotationRate{Alpha,Beta,Gamma}, attitude{Roll,Pitch,Yaw}, timestamp }` | Apple `CoreMotion` (`NSMotionUsageDescription`), Android `SensorManager` / `BODY_SENSORS`, Qt `Qt6::Sensors` |
 | `fyre.notifications` | `FyreNotifications` / `:fyre-notifications` / `fyre-notifications` | `requestPermission()`, `post(title, body)` | Apple `UserNotifications`, Android `POST_NOTIFICATIONS` (`NotificationManagerCompat`), Linux/Qt `org.freedesktop.Notifications` (DBus) |
 
-> **Note on Canonical IDs vs. TUI Short Aliases:** All new Fyre clients MUST register canonical `fyre.*` IDs (`fyre.clipboard`, `fyre.filePicker`, `fyre.share`, `fyre.haptics`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications`). Existing TUI clients (`fyre-ratatui`, `fyre-bubbletea`) that expose terminal escape-sequence providers under short IDs (`clipboard`, `haptics`, `notifications`, `file_picker` / `file-picker`) MAY accept both the short alias and canonical `fyre.*` ID for backward compatibility.
+> **Normative Canonical Capability ID Rule:** ALL Fyre clients — GUI, Spatial, TV, Wearable, and TUI alike — MUST register and publish the exact canonical dot-separated IDs (`fyre.clipboard`, `fyre.filePicker`, `fyre.share`, `fyre.haptics`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications`) in `DialectManifest.capability_ids`. Drifted IDs such as `file_picker` or `file-picker` MUST NOT be registered or advertised. (TUI clients maintaining backward compatibility with legacy callers MAY accept short aliases internally on dispatch only after registering the canonical `fyre.*` IDs.)
 
 #### Pluggable Authenticated Resource Fetchers
 To ensure remote images and fonts inherit Crane's cookies, TLS trust store, Service Workers, and proxy settings when connected to real Crane (while working standalone via OS HTTP clients against `crane-mock`), GUI clients MUST define two injectable interfaces on `FyreEngine`:
@@ -975,9 +1032,12 @@ Per [VML 2.0 §5.4](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#5
    - Persisted per normalized origin (`scheme://host[:port]`) using a deterministic **SHA-256** hex filename hash inside the app's cache/application-support directory.
    - JSON envelope MUST carry `schemaVersion = 1`, `origin`, `updatedAt`, and serialized `<head>` lifecycle templates (`launch`, `connecting`, `disconnected`, `error`).
    - Hard disk budgets: **`<= 128 KiB` (`131,072` bytes) per origin** and **`<= 32` origins LRU** (evicting least-recently-used origins atomically).
+   - **Asynchronous Off-UI-Thread I/O:** Tier-2 disk reads and writes MUST execute asynchronously off the UI/render thread (§4.3) so writing updated `<head>` caches never causes 60/120 fps frame hitches.
    - **Non-Destructive Merge Rule:** A page whose `<head>` omits lifecycle templates MUST NOT wipe previously cached Tier-2 templates for that origin. Corrupt, oversized, or wrong-schema cache files MUST be discarded silently with `FYRE-LIFECYCLE-001` (never crashing cold start).
 3. **Tier 3 (`bundled`):** App-bundled VML file registered via `registerBundledVML(...)` / `Bundle.main` / Android `assets`, guaranteeing branded offline UX on a fresh install with zero connectivity.
-4. **Tier 4 (`builtIn`):** Minimal native toolkit fallback UI used only when Tiers 1–3 do not supply `kind`.
+4. **Tier 4 (`builtIn`):** Minimal native toolkit fallback UI used **ONLY** when Tiers 1–3 do not supply `kind`.
+
+**Real Lifecycle Template Rendering Rule (Anti-Stub):** When a lifecycle template is resolved from Tiers 1–3, the client MUST genuinely render that template's parsed VML node tree through the client's real VML/VSS native renderer (preserving its elements, VSS styles, `<Text context="...">` substitutions, and `<Button action="retry|reload|back">` triggers). Clients MUST **NEVER** parse or extract `<head>` lifecycle VML templates only to discard their node tree and display a hardcoded native fallback card in their place.
 
 ### 9.4 PWA-Aware Connectivity, Reachability & Zero-JS Offline Actions
 
@@ -1013,15 +1073,16 @@ GUI conformance classes MUST implement `FyreFontRegistry` to support both VML `<
 3. **Size Cap & Format Validation (`FYRE-FONT-001` & `FYRE-FONT-002`):**
    - Enforce a hard **16 MiB (`16,777,216` bytes)** per-font download/payload cap (`FYRE-FONT-001` if exceeded, corrupt, missing, or non-SFNT).
    - Where the native platform font engine (`CoreText`, Android `Typeface`, `QFontDatabase`) requires raw SFNT containers (`.ttf`, `.otf`, `.ttc`) and receives un-decoded WOFF (`wOFF`) or WOFF2 (`wOF2`) bytes directly, the client MUST reject the container cleanly with **`FYRE-FONT-002`** (instructing Crane / server to decode WOFF/WOFF2 to SFNT first).
-4. **Lifecycle Events:** Upon registering or failing a `<FontFace>` node, dispatch `InputEvent.CustomEvent` (`"load"` or `"error"`) on the originating node ID so page scripts can await font readiness.
+4. **Lifecycle Events & Off-UI Resource Hygiene:** Upon registering or failing a `<FontFace>` node, dispatch `InputEvent.CustomEvent` (`"load"` or `"error"`) on the originating node ID so page scripts can await font readiness. Font downloads and decoding MUST run off the UI/render thread reusing a shared HTTP session (never leaking per-request `URLSession` instances), and GPU/font atlas rebuilds (such as `ImFontAtlas`) MUST execute strictly outside locked render passes (§4.3).
 5. **TUI Skip Rule (§1.3):** Terminal clients MAY skip OS font registration (as the host terminal emulator owns typography), while preserving font weight/style attributes (`bold`, `italic`, `dim`, `underline`) in cell styling.
 
 ### 10.2 Asynchronous Media (`FyreImageLoader` & `<AsyncImage>`)
 
 1. **GUI Clients (`FyreImageLoader`):**
    - Bounded in-memory decoded image LRU cache + bounded disk cache (cleared on `handleMemoryPressure`).
+   - Network fetches, disk cache I/O, and bitmap decoding MUST execute off the UI/render thread reusing a shared HTTP client/session (§4.3). Every GPU texture uploaded for `<AsyncImage>` MUST have deterministic eviction/destruction performed strictly outside locked render passes.
    - Safe pixel downsampling cap (RECOMMENDED: max **`4,096` px** longest edge on desktop/mobile, **`1,024` px** on watchOS/Wear OS/low-memory targets) using image-header metadata before full bitmap decode to prevent OOM image bombs.
-   - URL sanitization via `SafeAttributes` (`http`/`https`, plus bounded `data:image/*` when explicitly enabled; rejects `javascript:` / `file:` with `FYRE-ATTR-001`).
+   - URL sanitization via `SafeAttributes::sanitizeUrl()` (`http`/`https`, plus bounded `data:image/*` when explicitly enabled; rejects `javascript:` / `file:` with `FYRE-ATTR-001`).
    - `<AsyncImage src="...">` MUST support named template slots: `phase.empty` (loading), `phase.success` (loaded image), and `phase.failure` (error/fallback).
 2. **TUI Clients:**
    - Render `<Image>` / `<AsyncImage>` using **Unicode half-block (`▀` / `▄`) truecolor ANSI cells** when `color-depth=truecolor` and pixel data is available, degrading cleanly to 256-color/ASCII art or `[alt]` text (and `phase.failure` slot) on monochrome or text-only terminals.
@@ -1063,6 +1124,30 @@ Every client MUST parse and bridge all **13 standard WAI-ARIA attributes** from 
 #### 3. Scroll Metrics & Live `GeometrySnapshot` (`crane_geometry_*`)
 - During layout/render passes, clients MUST update `crane_geometry_update_node`, `crane_geometry_update_scroll`, `crane_geometry_remove_node`, and `crane_geometry_update_viewport` with finite logical coordinates (pixels/points on GUI; cell coordinates on TUI) and notify the host via `notifyLayoutUpdated(tabID)`.
 - Incoming `RenderOp.ScrollTo(nodeID, x, y, animated)` (`9`) and `RenderOp.ScrollIntoView(nodeID, anchor, animated)` (`10`) MUST scroll the target container smoothly (respecting `reducedMotion`) and publish updated `ScrollMetrics` back to `GeometrySnapshot`.
+
+### 10.5 Native OS & Display Craft Contract
+
+A Fyre client MUST feel genuinely native on its target OS and display hardware rather than like a generic canvas demo. Every GUI Desktop / Mobile conformance class client (and TUI where noted) MUST satisfy all three craft pillars:
+
+#### 1. Desktop Window Chrome, Menus & Clean Quit Lifecycle
+Desktop windowed clients (macOS, Linux, Windows — including GPUI, Slint, Iced, GTK 4, Qt 6, WinUI 3, Flutter, Dear ImGui, and SwiftUI macOS) MUST implement:
+- **Live Window Titlebar:** Configure proper native window chrome (`TitlebarOptions.title` / OS window title) and update it dynamically whenever navigation commits a route `<title>` (falling back to the application display name).
+- **Minimum Window Size (`window_min_size`):** Enforce a sensible minimum window size so sidebars, toolbars, forms, and dialogs never collapse or clip into unusable geometry.
+- **Native macOS Menu Bar & Standard Shortcuts:** On macOS, desktop applications MUST install a standard native menu bar containing **`App`**, **`File`**, **`Edit`**, **`View`**, and **`History`** menus wired to standard shortcuts: **`⌘Q`** (Quit), **`⌘W`** (Close Window), **`⌘C`** (Copy), **`⌘X`** (Cut), **`⌘V`** (Paste), **`⌘A`** (Select All), **`⌘R`** (Reload), and **`⌘I`** (Toggle Source Inspector) — with equivalent platform-standard accelerators (`Ctrl+Q`/`Ctrl+W`/`Ctrl+C`/`Ctrl+X`/`Ctrl+V`/`Ctrl+A`/`Ctrl+R`/`Ctrl+I`) on Linux and Windows.
+- **Clean Quit-on-Last-Window-Close:** Closing the last desktop window (or triggering Quit) MUST invoke `flushStorage()` and `shutdown()` cleanly, release native handles/threads, and terminate the process with **zero zombie processes** or hung background tasks.
+
+#### 2. HiDPI / Retina Typography & Monospace Source Inspector
+- **Crisp Scaled Vector/TTF Fonts:** GUI clients MUST render crisp vector/TTF/OTF system or bundled fonts rasterized at the display's true `DisplayFramebufferScale` / device pixel ratio (`scale_factor`).
+- **Explicit Prohibition of Blurry 1x Bitmap Fonts:** Rendering 1x bilinear-upscaled bitmap fonts or unscaled 13px bitmap defaults (such as an unscaled default Dear ImGui raster font atlas) on HiDPI / Retina displays is strictly **FORBIDDEN**.
+- **True Monospace Font Family:** Source Inspectors (`VML`, `<dialect>.vss`, `tokens.vss`), code blocks, and diagnostic log views MUST load and render using a genuine monospace font family rather than falling back to proportional body text.
+
+#### 3. Live Resize, Dual-Theme Contrast & Native Wheel Scrolling
+- **Live OS Resize Synchronization (Non-Clobbering):** Every desktop/mobile/TUI client MUST attach a live OS window/terminal resize observer wired to BOTH `setViewport(tabID, metrics)` and `setClientProfile(profile)` (updating `width`, `height`, `scale`, `orientation`, size classes, or `cols`/`rows`). Handling a resize MUST preserve any explicit user-selected Light/Dark theme or preset override and MUST **NEVER** clobber user theme state back to defaults.
+- **Live OS Light/Dark Sync & Mandatory Dual-Theme WCAG AA Contrast:**
+  - Clients MUST observe live OS Light/Dark appearance changes and synchronize `setPreferences` + `setClientProfile` when following system appearance.
+  - All UI surfaces, cards, inputs, labels, badges, and Source Inspector views MUST maintain **WCAG AA text contrast (`>= 4.5:1` normal text, `>= 3:1` large text and interactive control borders)** in **BOTH Light and Dark themes**.
+  - Hardcoding light-only or dark-only hex colors (e.g., `#ffffff` cards or `#111827` text) on themed cards, containers, or body text is strictly **FORBIDDEN**; colors MUST resolve through semantic palette tokens or VSS `--*` custom properties responding to `@media (prefers-color-scheme: light | dark)`.
+- **Working Native Mouse-Wheel & Trackpad Scrolling:** Every scrollable container (`<ScrollView>`, `<List>`, `<Table>`, long form views, and Source Inspector panes) MUST respond smoothly to native mouse-wheel and trackpad scroll gestures (plus SGR mouse wheel on TUI) and publish updated scroll offsets to `GeometrySnapshot`.
 
 ---
 
@@ -1155,18 +1240,35 @@ Before releasing or merging a Fyre client, **ALL FOUR** hardening gates MUST pas
 
 ### 12.1 Mandatory Conformance Test Categories
 
-Every conformant Fyre client MUST ship an automated test suite covering all **10 mandatory categories**:
+Every conformant Fyre client MUST ship an automated test suite covering all **11 mandatory categories**.
+
+> [!IMPORTANT]
+> **Prohibition of Hollow Conformance Tests:** Tests that only assert `node_count > 0`, `pixels > 1000` (or non-blank pixel counts), hidden/internal controller fields, or a single `reconcile()` pass are strictly **FORBIDDEN** as conformance evidence. Every client MUST prove real multi-frame interactive widget mutation, preserved native widget identity, non-zero rendered geometry bounds, and dual-theme visual fidelity (Category 11).
 
 1. **`FYRE_WIRE_V1` & Bridge Parity:** Round-trip tests for all 13 `RenderOp`s, all 8 `ControlState`s, all 8 `InputEvent`s, all 7 Host Events, `UInt64.max` node IDs, IEEE-754 floats, `GeometrySnapshot` hit-testing, and RFC 9110 `Accept` parse/format.
-2. **`DialectManifest` Boot Registration & Case Sensitivity:** Round-trip `registerDialectManifest` + `CRANE_QUERY_DIALECT_MANIFEST (14)` + `crane_wire_to_json (6)`; verify pre-start custom views & modifiers appear in the boot manifest, rejection of all 8 lowercase reserved envelope tags (`vml`, `head`, `body`, `script`, `style`, `link`, `title`, `meta`) with `CRANE_MOCK_ERR_INVALID_ARGUMENT`, acceptance of PascalCase `<Link>` and `<Title>`, exact case lookup vs. O(1) case-insensitive suggestion (`FYRE-TAG-002`), and manifest-driven `formAssociated` control-state inference + VSS `@supports` visibility.
-3. **Capability & `NativeFunction` Invocation Hooks:** End-to-end tests exercising `crane_mock_host_invoke_capability` and `crane_mock_host_invoke_native_function` through the host C ABI / JNI hook, plus unregistered capability/function error handling.
+2. **`DialectManifest` Boot Registration, Case Sensitivity & 1:1 Manifest Truth:** Round-trip `registerDialectManifest` + `CRANE_QUERY_DIALECT_MANIFEST (14)` + `crane_wire_to_json (6)`; verify pre-start custom views & modifiers appear in the boot manifest, rejection of all 8 lowercase reserved envelope tags (`vml`, `head`, `body`, `script`, `style`, `link`, `title`, `meta`) with `CRANE_MOCK_ERR_INVALID_ARGUMENT`, acceptance of PascalCase `<Link>` and `<Title>`, exact case lookup vs. O(1) case-insensitive suggestion (`FYRE-TAG-002`), manifest-driven `formAssociated` control-state inference, and **1:1 truth parity** confirming every advertised element and every modifier returning `true` from `crane_supports_probe_fn` genuinely renders/applies on the native toolkit (zero unimplemented stubs, zero parser↔renderer key drift, zero ghost modifiers — §3.4 & §6.4).
+3. **Capability & `NativeFunction` Invocation Hooks:** End-to-end tests exercising `crane_mock_host_invoke_capability` and `crane_mock_host_invoke_native_function` through the host C ABI / JNI hook, verifying exact canonical dot-separated capability IDs (`fyre.clipboard`, `fyre.filePicker`, `fyre.share`, `fyre.haptics`, etc. — zero `file_picker`/`file-picker` drift), live OS/terminal I/O wiring (no `writer == nil` lying `[Copied!]` or `emit_to_stdout: false` in live mode), non-blocking execution off the UI thread, and unregistered capability/function error handling.
 4. **2,000-Depth Iterative Stack Safety & DAG Rejection:** Construct, wire-encode, wire-decode, apply (`ResetDocument`), snapshot, and teardown a **2,000-deep** chain without stack overflow; verify intra-subtree duplicate IDs and shared-reference binary DAGs are rejected cleanly (`FYRE-BRIDGE-001`) in O(N).
-5. **Adversarial VML & Modifier Fuzz Matrix:** Fuzz every registered modifier and `SafeAttributes` parser with `> 32 KiB` inputs, `> 128` chained modifiers, `> 64` nested parens, `> 1,024` AST nodes, `NaN`/`±Infinity`, inverted ranges, unbalanced quotes, `javascript:` URLs, and disallowed host-language tokens (`struct`, `func`, trailing `{}`) — asserting **zero crashes** and expected `FYRE-MOD-*` / `FYRE-ATTR-001` diagnostics.
-6. **VSS 1.0 Conformance:** External `text/<dialect>+vss` + `@import` `text/vss` + inline `<style>`, `@layer` precedence, `@media` live reactivity via `setClientProfile`, `@supports` with real `crane_supports_probe_fn` signature probing, `&` nesting, `--*` inheritance & `var()` fallback, `attr()`, `reset;`, VSS §11 context partitioning (`FYRE-MOD-003`), and interned `style_table` diffs.
-7. **4-Tier `<head>` Lifecycle & Per-Origin Disk Cache:** Verify Tier 1 → Tier 2 → Tier 3 → Tier 4 priority, SHA-256 disk persistence (`schemaVersion = 1`, `<= 128 KiB`, `<= 32` origins LRU), non-destructive merge when a page omits lifecycle templates, corrupt cache recovery (`FYRE-LIFECYCLE-001`), `overlay` vs `replace` preserving `FyreNodeStore`, `<Button action="retry|reload|back">`, `<Text context="...">`, and PWA offline-connected non-interference.
-8. **Navigation, Modals, Dialogs & Deep Links:** Stack push/replace/pop/popToRoot, `goHistory` clamping (`±1024`), distinct `sheet` vs `fullScreenCover`, 16-entry LRU frozen back-stack snapshots + `FYRE-EVT-002` suppression, FIFO `pendingDialogs` matched by `requestID`, deep-link path-traversal/scheme rejection, and 64 KiB `FyreRestorableSessionState` round-trip.
-9. **16-Route Zero-Diagnostic Showcase Sweep:** Programmatically boot the full showcase controller, navigate through all 16 routes (except intentional resiliency triggers on `/resiliency`), and assert **0 unexpected `FYRE-*` warnings or errors** and non-empty rendered trees.
-10. **Concurrency, Race & Memory Safety:** Run under the host ecosystem's race/memory verification tools (`go test -race ./...`, Swift 6 strict concurrency + leak assertions, AddressSanitizer / LeakSanitizer on C++/Rust/Zig, JVM/Android coroutine leak checks).
+5. **Adversarial VML & Modifier Fuzz Matrix:** Fuzz every registered modifier and `SafeAttributes` parser with `> 32 KiB` inputs, `> 128` chained modifiers, `> 64` nested parens, `> 1,024` AST nodes, `NaN`/`±Infinity`, inverted ranges, unbalanced quotes, `javascript:` URLs (including `<Link>` click enforcement via `SafeAttributes::sanitizeUrl()`), and disallowed host-language tokens (`struct`, `func`, trailing `{}`) — asserting **zero crashes** and expected `FYRE-MOD-*` / `FYRE-ATTR-001` diagnostics.
+6. **VSS 1.0 Conformance:** External `text/<dialect>+vss` + `@import` `text/vss` + inline `<style>`, `@layer` precedence, `@media` live reactivity via `setClientProfile`, truthful `@supports` with real `crane_supports_probe_fn` signature probing (returning `false` for unimplemented/ghost modifiers), `&` nesting, `--*` inheritance & `var()` fallback, `attr()`, `reset;`, VSS §11 context partitioning (`FYRE-MOD-003`), and interned `style_table` diffs.
+7. **4-Tier `<head>` Lifecycle & Per-Origin Disk Cache:** Verify Tier 1 → Tier 2 → Tier 3 → Tier 4 priority, **real VML/VSS rendering of Tiers 1–3 lifecycle templates** (asserting parsed `<head>` templates are actually rendered via the client's renderer rather than discarded for hardcoded fallback cards), SHA-256 async off-UI-thread disk persistence (`schemaVersion = 1`, `<= 128 KiB`, `<= 32` origins LRU), non-destructive merge when a page omits lifecycle templates, corrupt cache recovery (`FYRE-LIFECYCLE-001`), `overlay` vs `replace` preserving `FyreNodeStore`, `<Button action="retry|reload|back">`, `<Text context="...">`, and PWA offline-connected non-interference.
+8. **Navigation, Modals, Dialogs & Deep Links:** Stack push/replace/pop/popToRoot, `goHistory` clamping (`±1024`), distinct `sheet` vs `fullScreenCover`, 16-entry LRU frozen back-stack snapshots + `FYRE-EVT-002` suppression, FIFO `pendingDialogs` matched by `requestID`, `<Link>` + deep-link path-traversal/scheme rejection, and 64 KiB `FyreRestorableSessionState` round-trip.
+9. **16-Route Zero-Diagnostic Showcase Sweep:** Programmatically boot the full showcase controller, navigate through all 16 routes (except intentional resiliency triggers on `/resiliency`), render real frames across every route, and assert **0 unexpected `FYRE-*` warnings or errors** and non-empty rendered native trees with valid `GeometrySnapshot` frames.
+10. **Concurrency, FFI Safety, Race & Resource Hygiene:** Run under the host ecosystem's race/memory verification tools (`go test -race ./...`, Swift 6 strict concurrency + leak assertions, AddressSanitizer / LeakSanitizer on C++/Rust/Zig, JVM/Android coroutine leak checks), verifying zero-unwind FFI/cgo/JNI callback trampolines (`catch_unwind` / `recover()`), read/write handle lifetime locks against concurrent `destroy()` UAF, GC-cycle callback teardown on `Close()`, off-UI-thread I/O (zero `runBlocking` on Main), and deterministic GPU texture / `CssProvider` / `ImFontAtlas` / `URLSession` cleanup.
+11. **Real Multi-Frame Interactive UI Verification (MANDATORY — Anti-Hollow-Test Gate):** Drive the real native UI tree / frame loop across multiple interactive frames (NEVER asserting only `node_count > 0`, `pixels > 1000`, hidden controller fields, or a single `reconcile()` pass):
+    - **Real UI Activation & Rendered Widget Mutation:** Simulate real UI activation/clicks on native controls (e.g., `/counter` increment/decrement, `/buttons` toggles) and assert the **rendered native widget text/state** mutated — NOT hidden controller or store internals alone.
+    - **Multi-Character Typing, Cursor/IME & Native Widget Identity Preservation:** Simulate multi-character typing into text controls — including **Backspace**, **Enter**, mid-string cursor positioning, active IME composition, and host `RenderOp.SetControlState` echoes — and assert:
+      1. Exact rendered native widget text,
+      2. Preserved cursor/selection position and intact IME composition (zero cursor reset on matching echo, zero `EditControl` emitted on pure cursor movement),
+      3. **Exact preserved native widget identity** (same native widget/object instance/handle) across incremental commits — proving **zero full-tree teardown** on keystrokes, focus changes, hover events, or Source Inspector tab switches, and zero `navigate()` / `ResetDocument` triggered by form edits, and
+      4. Exact single-key consumption (zero `N×` ancestor bubbling duplication).
+    - **Scroll, Tabs, Modal Reopen, Lifecycle & Live Resize Geometry:**
+      - Exercise native mouse-wheel / trackpad scrolling on scrollable containers and assert scroll offset progression and updated `GeometrySnapshot` scroll metrics.
+      - Exercise tab switching (including Source Inspector tabs without rebuilding the document tree).
+      - Exercise modal/sheet/dialog **open → `Escape`/dismiss → reopen** cycles, proving durable two-way bindings never brick controls or popups after first dismissal (§4.4).
+      - Exercise lifecycle overlay rendering (`launch`, `connecting`, `disconnected`, `error`) and interactive recovery (`retry`/`reload`/`back`).
+      - Exercise **live OS window resize** wired to `setViewport()` + `setClientProfile()` (preserving user-selected Light/Dark theme) and assert `GeometrySnapshot` updates with **non-zero finite width/height bounds** (`width > 0 && height > 0`) for mounted interactive controls.
+    - **Dual-Theme Visual Inspection:** Capture and visually inspect real rendered screenshots/frames in **BOTH Light and Dark themes**, verifying zero layout clipping, WCAG AA text contrast (`>= 4.5:1`), crisp HiDPI/Retina vector typography (zero 1x blurry bitmap fonts), and true monospace Source Inspector rendering (§10.5).
 
 ### 12.2 16-Route Showcase Standard, Tooling, Starter App & Branding
 
@@ -1181,27 +1283,30 @@ Every conformant Fyre client ships a **16-route interactive showcase** driven en
 | 03 | `/vss` | **View Style Sheets (VSS 1.0)** | External `text/<dialect>+vss` + `@import /styles/tokens.vss` (`text/vss`) + inline `<style>`: `@layer`, `@media`, `@supports`, `&` nesting, `var()`, `attr()`, `reset;`, live incremental style diffs |
 | 04 | `/typography` | **Typography & Fonts** | Text hierarchy, weights, truncation, rich inline spans/Markdown, remote `@font-face`/`<FontFace>` loading (or terminal styles on TUI) |
 | 05 | `/buttons` *(or `/controls`)* | **Buttons, Menus & Actions** | Button styles/roles, menus, context actions, activation events, disabled/hover states |
-| 06 | `/forms` | **Forms & Controls** | Bidirectional `TextField`/`TextInput`, `Toggle`/`Switch`, `Checkbox`, `Slider`, `Stepper`, `Picker`, `DatePicker`/`ColorPicker` syncing via `EditControl` |
+| 06 | `/forms` | **Forms & Controls** | Bidirectional `TextField`/`TextInput`, `Toggle`/`Switch`, `Checkbox`, `Slider`, `Stepper`, `Picker`, `DatePicker`/`ColorPicker` syncing via `EditControl` (NEVER `navigate()` / `ResetDocument`) |
 | 07 | `/indicators` | **Indicators & Feedback** | Progress bars, indeterminate spinners, gauges, badges, live status/alert regions |
-| 08 | `/layout` | **Layout & Grids** | Stacks (`VStack`/`HStack` or `Column`/`Row`), grids, spacers, dividers, cards, responsive breakpoints |
-| 09 | `/collections` | **Lists, Tables & Collections** | Scrollable lists, grouped sections, multi-column `Table`, selection, search/filter, dynamic insert/remove |
+| 08 | `/layout` | **Layout & Grids** | Stacks (`VStack`/`HStack` or `Column`/`Row`), grids, spacers, dividers, cards, responsive breakpoints, isolated nested layout scopes |
+| 09 | `/collections` | **Lists, Tables & Collections** | Scrollable lists (with working mouse-wheel/trackpad scrolling), grouped sections, multi-column `Table`, selection, search/filter, dynamic insert/remove |
 | 10 | `/graphics` *(TUI: `/charts`)* | **Graphics, Shapes & Charts** | Shapes (`Rectangle`, `RoundedRectangle`, `Circle`, `Capsule`), gradients, borders, shadows, or Braille `<Canvas>`/`<Sparkline>`/`<BarChart>` on TUI |
 | 11 | `/animations` | **Motion & Animations** | Declarative springs, transitions, keyframe/phase loops (or tick-driven TUI animations) honoring `reducedMotion` |
 | 12 | `/media` | **Images & Symbols** | Native icons/symbols, `<AsyncImage>` with `phase.empty`/`phase.success`/`phase.failure` slots (or half-block truecolor/ASCII fallback on TUI) |
-| 13 | `/navigation` | **Navigation, Sheets & Dialogs** | Push/pop stack (`/navigation/detail-1`, `/navigation/detail-2`), `goBack`/`goForward`/`popToRoot`, `sheet` vs `fullScreenCover`, `alert`/`confirm`/`prompt` |
-| 14 | `/lifecycle` | **Lifecycle Templates & Offline** | Live triggers for `launch`, `connecting`, `disconnected`, `error` across `overlay` & `replace`, offline-cached vs uncached routes, `action="retry\|reload\|back"`, `context="..."` |
+| 13 | `/navigation` | **Navigation, Sheets & Dialogs** | Push/pop stack (`/navigation/detail-1`, `/navigation/detail-2`), `goBack`/`goForward`/`popToRoot`, distinct `sheet` vs `fullScreenCover` (verifying open → Escape/dismiss → reopen), `alert`/`confirm`/`prompt` |
+| 14 | `/lifecycle` | **Lifecycle Templates & Offline** | Live triggers for `launch`, `connecting`, `disconnected`, `error` genuinely rendered from `<head>` VML templates across `overlay` & `replace`, offline-cached vs uncached routes, `action="retry\|reload\|back"`, `context="..."` |
 | 15 | `/resiliency` | **Resiliency & Diagnostics Lab** | Intentional unknown tags (`FYRE-TAG-001`), casing typos (`FYRE-TAG-002`), malformed modifiers (`FYRE-MOD-001..004`), `NaN`/unsafe URL (`FYRE-ATTR-001`), throwing view (`FYRE-VIEW-001`), WAI-ARIA & focus tests + live diagnostic feed |
 | 16 | `/benchmark` | **Benchmark & Diff Stress** | Rapid incremental `RenderOp` diff burst (100–500 nodes) reporting live commit-to-frame latency |
 
-#### Required Shell Chrome, Tooling, Starter App & Branding
-1. **3-Tab Syntax-Highlighted Source Inspector + Copy Button:** Toggleable pane/drawer displaying the active route's live **VML**, **`<dialect>.vss`**, and **`tokens.vss`** with syntax highlighting and a one-click Copy button (using `fyre.clipboard`).
-2. **Direct Route Deep-Link CLI (`--route /path`):** Showcase binaries MUST accept `--route /path` (and `--route=/path`) for instant launch and automated visual inspection of any screen.
-3. **Standard Scripts (`scripts/`):**
+#### Required Shell Chrome, Native Craft, Tooling, Starter App & Branding
+1. **3-Tab Syntax-Highlighted Source Inspector + Real Clipboard Copy:** Toggleable pane/drawer displaying the active route's live **VML**, **`<dialect>.vss`**, and **`tokens.vss`** in a **true monospace font family** with syntax highlighting, working mouse-wheel/trackpad scrolling, tab switching that **never tears down the document widget tree**, and a one-click Copy button wired to **live `fyre.clipboard` OS/terminal I/O** (§8.1).
+2. **Native Desktop Chrome, HiDPI Fonts & Dual-Theme Craft (§10.5):**
+   - Desktop showcase apps MUST set a live window titlebar (`TitlebarOptions.title` / OS window title updated on route navigation), enforce `window_min_size`, install the native macOS menu bar (`App`/`File`/`Edit`/`View`/`History` with `⌘Q`/`⌘W`/`⌘C`/`⌘X`/`⌘V`/`⌘A`/`⌘R`/`⌘I`), and quit cleanly on last window close (`flushStorage()` + `shutdown()`, zero zombie processes).
+   - GUI showcase apps MUST use crisp HiDPI/Retina vector/TTF typography scaled for `DisplayFramebufferScale` / device pixel ratio (zero 1x blurry bitmap fonts), maintain WCAG AA contrast in **BOTH Light and Dark themes** (zero hardcoded light/dark hex colors on themed cards or text), sync live OS window resize without clobbering user-selected Light/Dark theme, and support mouse-wheel/trackpad scrolling on every scrollable container.
+3. **Direct Route Deep-Link CLI (`--route /path`):** Showcase binaries MUST accept `--route /path` (and `--route=/path`) for instant launch and automated visual inspection of any screen (including dual-theme Light/Dark captures).
+4. **Standard Scripts (`scripts/`):**
    - `scripts/sync-crane-mock.sh` — Syncs compiled `libcrane_mock` / `CraneMock.xcframework` from sibling `../crane-mock/dist/` or GitHub Releases.
    - `scripts/run-showcase.sh` — One-command build, test, and device/route launcher.
    - `scripts/benchmark.sh` — Reproducible headless Release benchmark reporting modifier cold-parse (µs), LRU hit (µs), commit apply (µs), and 2,000-depth wire round-trip timings.
-4. **Minimal Starter App (`Example/FyreStarter`, `examples/fyre_starter.rs`, or `examples/fyre-starter`):** A clean, self-contained ~50–150 line starter app demonstrating `FyreEngine` boot, custom view/modifier registration, and mounting a live `FyreView` without pulling in showcase bloat or opt-in privacy modules.
-5. **Brand Identity (`fyre-project/fyre-brand`):**
+5. **Minimal Starter App (`Example/FyreStarter`, `examples/fyre_starter.rs`, or `examples/fyre-starter`):** A clean, self-contained ~50–150 line starter app demonstrating `FyreEngine` boot, custom view/modifier registration, and mounting a live `FyreView` without pulling in showcase bloat or opt-in privacy modules.
+6. **Brand Identity (`fyre-project/fyre-brand`):**
    - `README.md` MUST display the adaptive dark/light `<picture>` Fyre lockup header.
    - Native app icons, window icons, and TV banners MUST derive from the canonical **Faceted Glass Planes** mark in `fyre-project/fyre-brand`.
 
