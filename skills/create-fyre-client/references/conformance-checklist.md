@@ -58,5 +58,5 @@ Run every check below before declaring a new Fyre client complete. Section numbe
 - [ ] **0 compiler warnings** and **0 linter warnings** under strict flags.
 - [ ] **0 DEBUG / DevTools / MCP symbol leaks** in Release binaries (verified via `nm` / `strings` / R8 rules) + Debug DevTools/MCP verified to enforce loopback-only bind, 256-bit Bearer token (`401`), and cross-origin `Origin` rejection (`403`).
 - [ ] **Race, FFI-unwind & memory safety clean** (`-race`, sanitizers, strict concurrency, handle lock UAF tests, or leak assertions).
-- [ ] `README.md` features the adaptive dark/light Fyre lockup `<picture>` header (`fyre-project/fyre-brand`), quick start, runner & benchmark commands, and links to `SPEC.md`, `vml-spec`, `vss-spec`, `crane-mock`, and [`zig-whatwg/crane`](https://github.com/zig-whatwg/crane).
+- [ ] `README.md` features the adaptive dark/light Fyre lockup `<picture>` header (`fyre-project/fyre-brand`), quick start, runner & benchmark commands, and links to `SPEC.md`, `vml-spec`, `vss-spec`, `crane-mock`, and [`crana-casa/crane`](https://github.com/crana-casa/crane).
 - [ ] Native platform app/window icons & TV banners generated from `fyre-project/fyre-brand` (Faceted Glass Planes mark) + MIT `LICENSE` (`Copyright (c) 2026 Brian Cardarella`) + clean `.gitignore`.
