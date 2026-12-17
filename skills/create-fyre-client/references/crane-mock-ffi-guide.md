@@ -1,6 +1,6 @@
 # Linking `fyre-project/crane-mock` (`v0.3.0`) & `FYRE_WIRE_V1` Codec Guide
 
-All Fyre clients share one compiled Zig 0.16.0 mock Crane engine: **`https://github.com/fyre-project/crane-mock`** (`v0.3.0`, aligned with **[`SPEC.md` v1.2.0](https://github.com/fyre-project/client-spec/blob/main/SPEC.md)** §3–§4 & §8 and **[`zig-whatwg/crane`](https://github.com/zig-whatwg/crane)**).
+All Fyre clients share one compiled Zig 0.16.0 mock Crane engine: **`https://github.com/fyre-project/crane-mock`** (`v0.3.0`, aligned with **[`SPEC.md` v1.2.0](https://github.com/fyre-project/client-spec/blob/main/SPEC.md)** §3–§4 & §8 and **[`crana-casa/crane`](https://github.com/crana-casa/crane)**).
 
 > **Shared Layer-1 Bridges & TCK:** Rust clients SHOULD depend on **`fyre-bridge-rs`** and C/C++ clients SHOULD depend on **`fyre-bridge-cpp`** rather than re-implementing `FYRE_WIRE_V1` codecs and FFI trampolines from scratch. All bridges validate against **`fyre-tck`** golden binary vectors.
 
