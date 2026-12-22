@@ -33,7 +33,7 @@ The key words `MUST`, `MUST NOT`, `REQUIRED`, `SHALL`, `SHALL NOT`, `SHOULD`, `S
    - [1.1 Four-Layer Client Architecture](#11-four-layer-client-architecture)
    - [1.2 Conformance Classes](#12-conformance-classes)
    - [1.3 Unsupported-Feature Skip Rule & Graceful Degradation](#13-unsupported-feature-skip-rule--graceful-degradation)
-   - [1.4 Reference 10-Client Conformance Matrix](#14-reference-10-client-conformance-matrix)
+   - [1.4 The Clients](#14-the-clients)
 2. [Dialect Normalization, Media Types & RFC 9110 Content Negotiation](#2-dialect-normalization-media-types--rfc-9110-content-negotiation)
    - [2.1 Single-Token Dialect Normalization](#21-single-token-dialect-normalization)
    - [2.2 The Client Profile](#22-the-client-profile)
@@ -175,9 +175,11 @@ Because Fyre spans every native UI ecosystem from spatial headsets to headless S
    - Structured 25-code `FYRE-*` diagnostics + hardened loopback/Bearer/Origin DevTools/MCP bridge (stripped in Release) + Release hardening gates (§11)
    - 11-category conformance test suite (`fyre-tck`, including multi-frame interactive UI verification) + 16-route showcase + starter app (§12)
 
-### 1.4 Reference 10-Client Conformance Matrix
+### 1.4 The Clients
 
-The ten existing Fyre clients establish the verified baseline across all Conformance Classes (backed by `crane-mock`, shared `fyre-bridge-rs` / `fyre-bridge-cpp`, and `fyre-tck`):
+`fyre-swiftui` is the **lead client**. A new feature works there first (§12.3). Where this spec leaves a question open, what `fyre-swiftui` does is the answer until the spec has a rule. Report every such gap, so that it gets one.
+
+[`clients.json`](./clients.json) says which version of this spec and of `crane-mock` each client follows. A client with an older version there does not have the newer features yet. Each client changes its entry when it moves to a new version.
 
 | Client | Language / Toolkit | Dialect | Conformance Classes | Bridge Binding | Opt-In Privacy Modules |
 |---|---|---|---|---|---|
@@ -189,6 +191,8 @@ The ten existing Fyre clients establish the verified baseline across all Conform
 | **`fyre-gpui`** | Rust / GPUI | `gpui` | GUI GPU Desktop (macOS / Linux / Windows) | Static `libcrane_mock.a` (`fyre-bridge-rs`) | `fyre-location`, `fyre-motion`, `fyre-notifications` |
 | **`fyre-dear-imgui`** | C++20 / Dear ImGui | `dear-imgui` | GUI GPU Desktop / Tools (macOS / Linux / Windows) | Static `libcrane_mock.a` (`fyre-bridge-cpp`) | `fyre-location`, `fyre-motion`, `fyre-notifications` |
 | **`fyre-lvgl`** | C / C++ / LVGL | `lvgl` | Embedded / Kiosk / Automotive / Watch / Desktop-Sim | Static `libcrane_mock.a` (`fyre-bridge-cpp`) | Target-scoped opt-in drivers |
+| **`fyre-rune`** | Rust / Rune | `rune` | GUI GPU Desktop (macOS / Linux / Windows) | Static `libcrane_mock.a` (`fyre-bridge-rs`) | `fyre-location`, `fyre-motion`, `fyre-notifications` |
+| **`fyre-skald`** | Odin / Skald | `skald` | GUI GPU Desktop (macOS / Linux / Windows) | Static `libcrane_mock.a` (Odin `foreign import`) | `location`, `motion`, `notifications` |
 | **`fyre-ratatui`** | Rust / Ratatui + Crossterm | `ratatui` | TUI / Terminal (Truecolor, Narrow, SSH 256, Mono) | Static `libcrane_mock.a` (`fyre-bridge-rs`) | N/A (terminal escape-sequence capabilities) |
 | **`fyre-bubbletea`** | Go / Bubble Tea v2 + Lip Gloss v2 | `bubbletea` | TUI / Terminal (Truecolor, Narrow, SSH 256, Mono) | Static `libcrane_mock.a` (`cgo`) | N/A (terminal escape-sequence capabilities) |
 
@@ -1487,12 +1491,11 @@ This specification is governed as a **Living Specification** under Semantic Vers
    - **`PATCH` (`2.0.x`):** Editorial clarifications, errata, expanded cross-language examples, and updated conformance matrices with zero normative changes.
    - **`MINOR` (`2.x.0`):** Backward-compatible additive changes at the runtime/API layer — new optional `fyre.*` capability IDs, new optional `Accept` parameters, new `FYRE-*` diagnostic codes, or new Conformance Classes.
    - **`MAJOR` (`3.0.0`):** Breaking changes to mandatory core requirements, and any change to a wire record, a `RenderOp`, an `InputEvent` or a host event. **Wire-Level Rule:** records are **fixed-layout and exact-consumption validated (`offset == input.len`)**, and an engine ships together with its client. So a changed record gets a new wire version: `CRANE_MOCK_WIRE_VERSION` and the last byte of the magic go up by one.
-2. **Proposal & Cross-Client Evolution Process:**
-   - Any Fyre client proposing a new cross-platform capability, `RenderOp`, `ControlState`, or `FYRE-*` diagnostic code submits a PR updating:
-     1. `crane-mock` (C ABI / JNI + wire codec + Zig unit tests), `fyre-tck` (golden vectors), and, where applicable, `crane`,
-     2. `client-spec/SPEC.md` (normative contract + Unsupported-Feature Skip applicability), and
-     3. `client-spec/skills/create-fyre-client/` (keeping the interactive client generator skill synchronized).
-   - Reference clients adopt additive `MINOR` features progressively; any client whose platform genuinely lacks the underlying primitive records an explicit skip in its Conformance Matrix (§1.4 / §8.3) rather than stubbing silently.
+2. **How a Feature Reaches This Spec:**
+   1. **Proposal.** A Discussion in `client-spec` says what a page or an app cannot do today. When the maintainers accept it, it becomes an issue.
+   2. **Working in the lead client.** `crane-mock` and `fyre-swiftui` get the feature, each with tests.
+   3. **Rule and fixture.** The rule goes into this spec together with a fixture in `fyre-tck` that fails for a client without the feature. The version goes up as item 1 says, and `skills/create-fyre-client/` describes the same.
+   4. **Adoption.** Every other client adds the feature and then changes its entry in [`clients.json`](./clients.json). A client whose platform has nothing like it says so in its documentation, and in §8.3 for a capability. It never pretends to support it.
 
 ---
 

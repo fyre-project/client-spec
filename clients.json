@@ -1,0 +1,14 @@
+[
+  { "client": "fyre-swiftui", "client-spec": "1.2.0", "crane-mock": "0.3.0" },
+  { "client": "fyre-jetpack", "client-spec": "1.2.0", "crane-mock": "0.3.0" },
+  { "client": "fyre-qt", "client-spec": "1.2.0", "crane-mock": "0.3.0" },
+  { "client": "fyre-gtk", "client-spec": "1.2.0", "crane-mock": "0.3.0" },
+  { "client": "fyre-iced", "client-spec": "1.2.0", "crane-mock": "0.3.0" },
+  { "client": "fyre-gpui", "client-spec": "1.2.0", "crane-mock": "0.3.0" },
+  { "client": "fyre-dear-imgui", "client-spec": "1.2.0", "crane-mock": "0.3.0" },
+  { "client": "fyre-lvgl", "client-spec": "1.2.0", "crane-mock": "0.3.0" },
+  { "client": "fyre-rune", "client-spec": "1.2.0", "crane-mock": "0.3.0" },
+  { "client": "fyre-skald", "client-spec": "1.2.0", "crane-mock": "0.3.0" },
+  { "client": "fyre-ratatui", "client-spec": "1.2.0", "crane-mock": "0.3.0" },
+  { "client": "fyre-bubbletea", "client-spec": "1.2.0", "crane-mock": "0.3.0" }
+]

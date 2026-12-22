@@ -30,7 +30,9 @@ Or copy [`skills/create-fyre-client/`](./skills/create-fyre-client/) into `~/.ag
 
 Once installed, ask your agent to create a new Fyre client (e.g., *"Create a Fyre client for WinUI 3"*, *"Build a GTK 4 Fyre client"*, *"Scaffold a Slint Fyre client"*). The skill interviews you about target devices, form factors, UI framework idioms, opt-in capabilities, and input modalities, then builds a complete client conforming to **[`SPEC.md`](./SPEC.md)** §1–§12.
 
-## Existing Fyre Clients (10 Reference Implementations)
+## The Clients
+
+[`fyre-swiftui`](https://github.com/fyre-project/fyre-swiftui) is the lead client: new features work there first. [`clients.json`](./clients.json) says which version of the spec and of `crane-mock` each client follows.
 
 | Client | Language | Dialect | Conformance Classes & Targets | Bridge Binding (`crane-mock`) | Opt-In Privacy Modules |
 | --- | --- | --- | --- | --- | --- |
@@ -42,6 +44,8 @@ Once installed, ask your agent to create a new Fyre client (e.g., *"Create a Fyr
 | [`fyre-gpui`](https://github.com/fyre-project/fyre-gpui) | Rust / GPUI | `gpui` | GUI GPU Desktop (`macos`, `linux`, `windows`) | Static `libcrane_mock.a` (`fyre-bridge-rs`) | `fyre-location`, `fyre-motion`, `fyre-notifications` |
 | [`fyre-dear-imgui`](https://github.com/fyre-project/fyre-dear-imgui) | C++20 / Dear ImGui | `dear-imgui` | GUI GPU Desktop / Tools (`macos`, `linux`, `windows`) | Static `libcrane_mock.a` (`fyre-bridge-cpp` / CMake) | `fyre-location`, `fyre-motion`, `fyre-notifications` |
 | [`fyre-lvgl`](https://github.com/fyre-project/fyre-lvgl) | C / C++ / LVGL | `lvgl` | Embedded / Kiosk (`embedded`, `kiosk`, `automotive`, `watch`, `desktop-sim`) | Static `libcrane_mock.a` (`fyre-bridge-cpp` / CMake) | Target-scoped opt-in drivers |
+| [`fyre-rune`](https://github.com/fyre-project/fyre-rune) | Rust / Rune | `rune` | GUI GPU Desktop (`macos`, `linux`, `windows`) | Static `libcrane_mock.a` (`fyre-bridge-rs`) | `fyre-location`, `fyre-motion`, `fyre-notifications` |
+| [`fyre-skald`](https://github.com/fyre-project/fyre-skald) | Odin / Skald | `skald` | GUI GPU Desktop (`macos`, `linux`, `windows`) | Static `libcrane_mock.a` (Odin `foreign import`) | `location`, `motion`, `notifications` |
 | [`fyre-ratatui`](https://github.com/fyre-project/fyre-ratatui) | Rust / Ratatui | `ratatui` | TUI / Terminal (`terminal`) | Static `libcrane_mock.a` (`fyre-bridge-rs`) | N/A (terminal escape-sequence capabilities) |
 | [`fyre-bubbletea`](https://github.com/fyre-project/fyre-bubbletea) | Go / Bubble Tea | `bubbletea` | TUI / Terminal (`terminal`) | Static `libcrane_mock.a` (`cgo`) | N/A (terminal escape-sequence capabilities) |
 
