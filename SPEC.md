@@ -1025,7 +1025,7 @@ Only genuinely implemented capabilities backed by real OS/terminal I/O are adver
 
 Every GUI Fyre client shipping opt-in privacy modules MUST enforce an automated **Privacy Isolation Audit** on Release builds of its core runtime & starter app:
 
-- **Apple (`fyre-swiftui`):** Run `otool -L` on Release binaries linked only against `FyreSwiftUI` + `FyreBridge` and assert **ZERO** linkage against `CoreLocation.framework`, `CoreMotion.framework`, `UserNotifications.framework`, `AVFoundation.framework`, `Contacts.framework`, or `Photos.framework`, AND ship a valid `PrivacyInfo.xcprivacy` manifest.
+- **Apple (`fyre-swiftui`):** Run `otool -L` on Release binaries linked only against `FyreSwiftUI` + `FyreBridge` and assert **ZERO** linkage against `CoreLocation.framework`, `CoreMotion.framework`, `UserNotifications.framework`, `AVFoundation.framework`, `Contacts.framework`, or `Photos.framework`, AND ship a valid `PrivacyInfo.xcprivacy` manifest that names every required-reason API that the client or its engine library calls, each with its reason.
 - **Android (`fyre-jetpack`):** Run `aapt2 dump permissions` on the core AAR / starter APK built without opt-in modules and assert **ZERO** merged dangerous permissions (`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `POST_NOTIFICATIONS`, `BODY_SENSORS`, `CAMERA`, `READ_CONTACTS`).
 - **Desktop / C++ (`fyre-qt`):** Inspect `CMakeLists.txt` target link libraries (`INTERFACE_LINK_LIBRARIES`) and `otool -L` / `ldd` on `libfyre-qt` and assert **ZERO** linkage against `Qt6Positioning`, `Qt6Sensors`, or DBus notification daemons unless the opt-in library target is explicitly linked.
 
