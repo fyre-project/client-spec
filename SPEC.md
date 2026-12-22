@@ -1005,6 +1005,8 @@ To ensure remote images and fonts inherit Crane's cookies, TLS trust store, Serv
 1. **`FyreImageResourceFetcher`:** `fetchImageData(from: url, maxBytes: Int) -> { data, mimeType?, statusCode? }`
 2. **`FyreFontResourceFetcher`:** `fetchFontData(from: url, maxBytes: Int) -> { data, mimeType?, statusCode?, eTag? }`
 
+The page chooses the address of an image or a font. So a fetcher that works standalone MUST NOT send the host app's cookies or credentials, and MUST NOT store cookies.
+
 ### 8.3 Reference Client Capability Support Matrix
 
 Only genuinely implemented capabilities backed by real OS/terminal I/O are advertised; platforms lacking the underlying hardware/OS primitive omit the capability truthfully (§1.3 & §3.5):
