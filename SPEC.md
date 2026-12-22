@@ -698,6 +698,7 @@ CSSEnv :=
       - Reject userinfo (`user:pass@`) and port overrides on custom-scheme rewrites (`customSchemeToOrigin`).
       - Enforce `allowedSchemes` (default `["https", "http"]`) and optional `allowedHosts`.
       - Rejected deep links MUST emit `FYRE-NAV-003` and MUST NOT navigate.
+    - Clients MUST NOT pass a raw incoming address to a page, and MUST NOT offer a page-level modifier, event or script hook that receives one or chooses which window receives it. An incoming address reaches a page only as a navigation to the URL that `FyreDeepLinkConfiguration.resolve(url)` returns.
 11. **Bounded Restorable Session State (`FyreRestorableSessionState`):**
     - Clients MAY persist `{ schemaVersion, url, title, scrollOffsets }` for OS state restoration (e.g., `@SceneStorage`, `SavedStateHandle`, session JSON).
     - Encoded state MUST be hard-capped at **64 KiB (`65,536` bytes)**. On restore, clients MUST validate `schemaVersion` and re-run URL scheme allowlist validation (`http`/`https` only), dropping corrupt or oversized payloads cleanly with `FYRE-NAV-003`.
