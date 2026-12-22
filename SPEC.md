@@ -825,7 +825,8 @@ Native UI toolkits frequently assert, trap, or exhibit undefined layout behavior
    | A font | `https`, and `data:` with a font |
 
    - `http` counts like `https` for an image or a font if the page itself comes from `http` on the same computer, as during development.
-   - A user name or a password in the address of a page or a link MUST be refused. `https://bank.example@evil.example/` leads to `evil.example`.
+   - A user name or a password MUST be refused in every address. `https://bank.example@evil.example/` leads to `evil.example`.
+   - The `item` of a `<ShareLink>` is an address if it starts with a scheme of this table, `/`, `./` or `../`. Everything else is a text.
    - Every redirect MUST pass the same check before it is followed.
    - A page MUST NOT load an image or a font from the network of the user. The client refuses `localhost`, `0.0.0.0`, `[::]`, and private, link-local and loopback IP addresses, unless the page comes from the same host. It SHOULD refuse a host name that leads to such an address, too, where the system tells it.
    - A `<NavigationLink>` to another website is not refused: it opens in the browser (§9.1).
@@ -1183,7 +1184,7 @@ Every `FyreTabSession` owns a `NavigationCoordinator` synchronized with Crane's 
    - If a popped destination remains mounted after `pop` / `popToRoot`, emit `FYRE-NAV-002`.
    - When a navigation fails while a healthy `<body>` is already visible (`CRANE_EVENT_NAVIGATION_FAILURE`), surface a non-blocking error banner (with Retry and Dismiss actions) and emit `FYRE-NAV-003` instead of destroying the user's current screen.
 5. **The App's Own Sites:**
-   - An app has a list of **own sites**: the origin (scheme, host and port) of the first address that it opens, and every origin that its developer adds. An own site MUST be `https`. `http` counts only for `localhost`, `127.0.0.1` and `[::1]`.
+   - An app has a list of **own sites**: the origin (scheme, host and port) of the first address that it opens, and every origin that its developer adds. An app that can start with any of its sites, for example in a restored window, MUST add all of them. An own site MUST be `https`. `http` counts only for `localhost`, `127.0.0.1` and `[::1]`.
    - Only own sites are shown in the app. Every other website opens in the browser of the system, where the user sees its address. A page of another site could look exactly like the app.
    - The client MUST give the list to the engine with `setSites(sites)` before it opens the first tab, and again whenever it changes. The engine MUST NOT load a document of any other site into a tab. `about:blank` is allowed.
 6. **Links, Scripts & Redirects:**
@@ -1196,7 +1197,7 @@ Every `FyreTabSession` owns a `NavigationCoordinator` synchronized with Crane's 
    | `window.open` | The engine sends `CRANE_EVENT_OPEN_URL` with `target = 1` | The same with `target = 0` |
 
    - `has_user_activation` says that the user has just tapped or pressed a key (the transient activation of the HTML Standard, which a redirect keeps). If it is false, the client MUST NOT open anything and emits `FYRE-NAV-004`. So a page cannot open the browser by itself. The client also makes the check of §5.3 for a link.
-   - If the tab has shown no document yet, the client also shows the `error` screen (§9.3). This happens when the first address of the app redirects to a site that is not on the list.
+   - If the tab has shown no document yet, the client also shows the `error` screen (§9.3). This happens when the first address of the app redirects to a site that is not on the list. A retry opens the address that the app asked for, not the one it was led to.
    - Where the system has no browser, as on Apple TV and Apple Watch, the client MUST show the address to the user instead, for example in an alert.
    - `mailto:` and `tel:` links go to the system, too.
 
