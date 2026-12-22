@@ -1327,6 +1327,9 @@ Every client MUST parse and bridge all **14 standard WAI-ARIA attributes** (`rol
 #### 3. Scroll Metrics, 10k-Row Virtualization & Live `GeometrySnapshot` (`crane_geometry_*`)
 - Clients MUST keep `crane_geometry_update_scroll` and `crane_geometry_update_viewport` up to date, call `crane_geometry_remove_node` for elements that are gone, and measure elements with `crane_geometry_update_node` when the engine asks (§3.6). All of them use finite logical coordinates (pixels/points on GUI; cell coordinates on TUI).
 - Incoming `RenderOp.ScrollTo(nodeID, x, y, animated)` (`9`) and `RenderOp.ScrollIntoView(nodeID, anchor, animated)` (`10`) MUST scroll the target container smoothly (respecting `reducedMotion`) and publish updated `ScrollMetrics` back to `GeometrySnapshot`.
+  - The target can be new in the same commit. The client then carries out the command once the view of the target exists.
+  - `ScrollTo` for the root element moves exactly one container: the outermost one, or the largest one on the screen if several are side by side.
+  - `ScrollIntoView` moves every scroll view around the element, from the outside to the inside, as in a browser.
 - **10,000-Row List/Table Virtualization:** On desktop, mobile, and TUI conformance classes, scrollable collections (`<List>`, `<Table>`, `<LazyVStack>`, `<LazyColumn>`, TUI lists/tables) MUST virtualize row instantiation/rendering so a **10,000-row** collection mounts or paints only visible viewport rows plus a bounded overscan window, maintaining responsive 60/120 fps scrolling and bounded memory.
 
 ### 10.5 Native OS & Display Craft Contract
