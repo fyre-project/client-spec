@@ -1,4 +1,4 @@
-# Discovery Interview Question Bank (`create-fyre-client` · `SPEC.md` v1.2.0)
+# Discovery Interview Question Bank (`create-fyre-client` · `SPEC.md` v2.0.0)
 
 Ask these in **short, focused batches** (1–3 questions per turn, never all at once). Recommend smart defaults where the framework makes the answer obvious.
 
@@ -51,4 +51,4 @@ Ask these in **short, focused batches** (1–3 questions per turn, never all at 
 
 ## Blueprint Sign-Off
 
-Before writing code, summarize the answers into a concise 1-screen **Client Blueprint** (dialect, Conformance Class, language, canonical target tokens & explicit skips, `Accept` params, modifier syntax & VSS 1.1 §11 rules, strictly unidirectional data flow, incremental reconciliation & durable downward sync strategy, desktop/HiDPI craft plan, `crane-mock` `v0.3.0` / shared bridge & FFI safety strategy, Layer-3 opt-in capability modules & locked §8.2 schemas, 16 showcase routes, starter app, 11-category `fyre-tck` multi-frame conformance plan, and release/DevTools hardening gates) and confirm with the user.
+Before writing code, summarize the answers into a concise 1-screen **Client Blueprint** (dialect, Conformance Class, language, canonical target tokens & explicit skips, `Accept` params, modifier syntax & VSS 1.1 §11 rules, strictly unidirectional data flow, incremental reconciliation & durable downward sync strategy, desktop/HiDPI craft plan, `crane-mock` `v0.4.0` / shared bridge & FFI safety strategy, Layer-3 opt-in capability modules & locked §8.2 schemas, 16 showcase routes, starter app, 11-category `fyre-tck` multi-frame conformance plan, and release/DevTools hardening gates) and confirm with the user.

@@ -1,10 +1,10 @@
-# Showcase Parity Matrix — 16 Canonical Screens (`SPEC.md` v1.2.0 §10.5 & §12.2)
+# Showcase Parity Matrix — 16 Canonical Screens (`SPEC.md` v2.0.0 §10.5 & §12.2)
 
-Every Fyre client ships a **16-route interactive showcase** demonstrating **real end-to-end VML 2.1 + VSS 1.1 rendering** powered by **`crane-mock` `v0.3.0`** (never hardcoded native mock views pretending to be VML!).
+Every Fyre client ships a **16-route interactive showcase** demonstrating **real end-to-end VML 2.1 + VSS 1.1 rendering** powered by **`crane-mock` `v0.4.0`** (never hardcoded native mock views pretending to be VML!).
 
 | # | Canonical Route Path | Screen | What It Must Demonstrate |
 | --- | --- | --- | --- |
-| 01 | `/counter` | **Counter & Overview** | Interactive counter updating via incremental `RenderOp` diffs (preserving native widget identity with zero full-tree teardown), dialect & `crane-mock` `v0.3.0` version badge, quick architecture overview |
+| 01 | `/counter` | **Counter & Overview** | Interactive counter updating via incremental `RenderOp` diffs (preserving native widget identity with zero full-tree teardown), dialect & `crane-mock` `v0.4.0` version badge, quick architecture overview |
 | 02 | `/device-native` *(Desktop: `/desktop-native`; TUI: `/terminal-native`)* | **Device-Native (`Accept`)** | Negotiated dynamic route reading real RFC 9110 `Accept: text/<dialect>+vml; ...` (canonical 19 `target` tokens, concrete `light`/`dark` `color-scheme`); renders tailored layout/controls/theme per device family or preset + displays live negotiated header parameters (updated live on resize without clobbering user Light/Dark theme) |
 | 03 | `/vss` | **View Style Sheets (VSS 1.1)** | External `/styles/<dialect>.vss` (`text/<dialect>+vss`) + `@import url("/styles/tokens.vss") layer(tokens)` (`text/vss`) + inline `<style>`, exercising `@layer`, `@media` (`target`, `theme`, `compositor`, `cols`, `rows`, `dynamic-type`), truthful `@supports` (real signature probe with zero ghost/dead modifiers), `&` nesting, `var()`, one-way `attr()` (10 canonical types), `reset;`, and live incremental style diffs |
 | 04 | `/typography` | **Typography & Fonts** | Crisp HiDPI/Retina vector/TTF text hierarchy (zero 1x bitmap / unscaled 13px defaults), weights, alignment, truncation, nested spans/Markdown (where supported), and remote `@font-face` / `<FontFace>` loading (`CRANE_EVENT_FONT_FACE` raw `font_bytes`, or terminal cell attributes on TUI) |
@@ -35,7 +35,7 @@ Every Fyre client ships a **16-route interactive showcase** demonstrating **real
 - **Live 3-Tab Monospace Syntax-Highlighted Source Inspector + Live Copy Button:** Toggleable overlay/pane inspecting live **VML**, **`<dialect>.vss`**, and **`tokens.vss`** in a **true monospace font family** with syntax highlighting, working wheel scrolling, tab switching that **never tears down the document widget tree**, and a Copy button wired to **live `fyre.clipboard` OS/terminal I/O** (never `writer == nil` lying `[Copied!]`).
 - **CLI Route Flag:** `--route /vss` (and `--route=/vss`) launches directly onto that screen for automated dual-theme (Light & Dark) visual inspection.
 - **Scripts (`scripts/`):**
-  - `./scripts/sync-crane-mock.sh` — Syncs `crane-mock` `v0.3.0` binary artifacts from `../../crane-mock/dist/` (or `../crane-mock/dist/` / Releases) with mandatory `SHA256SUMS` verification.
+  - `./scripts/sync-crane-mock.sh` — Syncs `crane-mock` `v0.4.0` binary artifacts from `../../crane-mock/dist/` (or `../crane-mock/dist/` / Releases) with mandatory `SHA256SUMS` verification.
   - `./scripts/run-showcase.sh` — Supports `build`, `test`, `run`, `--route`, and device-family targets.
   - `./scripts/benchmark.sh` — Reproducible Release benchmark suite (modifier parse, LRU hit, commit apply, 2,000-depth wire round-trip).
 - **Minimal Starter App:** `Example/FyreStarter` (or `examples/fyre_starter.rs` / `examples/fyre-starter`) demonstrating ~50–150 line clean Layer-2 app setup with custom view/modifier registration and zero privacy-module linkage.
