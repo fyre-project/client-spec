@@ -1306,7 +1306,7 @@ Every client MUST parse and bridge all **14 standard WAI-ARIA attributes** (`rol
 
 | # | Attribute | Required Standard WAI-ARIA Mapping |
 |---|---|---|
-| 1 | `role` | Standard WAI-ARIA semantic role (`button`, `link`, `heading`, `banner`, `navigation`, `main`, `complementary`, `contentinfo`, `img`, `alert`, `status`, `search`, `tab`, `tablist`, `tabpanel`, `dialog`, `alertdialog`, `list`, `listitem`, `region`, `checkbox`, `switch`, `slider`, `progressbar`, `textbox`, `none`/`presentation`) |
+| 1 | `role` | Standard WAI-ARIA semantic role (`button`, `link`, `heading`, `banner`, `navigation`, `main`, `complementary`, `contentinfo`, `img`, `alert`, `status`, `search`, `tab`, `tablist`, `tabpanel`, `dialog`, `alertdialog`, `list`, `listitem`, `menuitem`, `region`, `checkbox`, `radio`, `switch`, `slider`, `progressbar`, `textbox`, `none`/`presentation`) |
 | 2 | `aria-label` | Accessible label overriding or supplementing visual text |
 | 3 | `aria-description` | Accessible extended description / help text *(standard WAI-ARIA; companion `aria-describedby` MAY also be bridged)* |
 | 4 | `aria-hidden` | `"true"` hides element and descendants from assistive technology |
@@ -1320,6 +1320,21 @@ Every client MUST parse and bridge all **14 standard WAI-ARIA attributes** (`rol
 | 12 | `aria-valuemax` | Maximum finite numeric range bound |
 | 13 | `aria-valuetext` | Human-readable formatted range value (e.g., `"75 percent"`) |
 | 14 | `aria-live` | `"off"` \| `"polite"` \| `"assertive"` live-region announcements (`role="alert"` implies `assertive`; `role="status"` implies `polite`) |
+
+**Roles:**
+- `button`, `link`, `tab`, `menuitem`, `checkbox`, `switch`, `radio`, `img`, `slider` and `progressbar` are one element. Without `aria-label`, their label is the text inside.
+- `banner`, `complementary`, `contentinfo`, `main`, `navigation`, `region`, `search`, `tabpanel`, `tablist`, `list`, `listitem`, `dialog` and `alertdialog` keep their children apart. `aria-label` names the group.
+- `none` and `presentation` hide an image. On an element that holds others they do nothing.
+- `alert` and `status` only announce changes. `textbox` has no effect where the toolkit has no such role; a page uses a text field instead.
+- `slider` tells its value. Assistive technology cannot change it, because there is no event for that.
+- Where `role` is an attribute of the dialect, as on `<Button>` and `<Tab>` in SwiftUI, it is not the ARIA role.
+
+**States and values:**
+- `aria-checked` counts on `checkbox`, `switch` and `radio`, and is `false` if it is missing. It is the state of the native control. `mixed` is its third state; a toolkit without one says a translated word.
+- `aria-disabled="true"` disables the element and everything inside it, exactly as `disabled` does.
+- `aria-expanded` is the native state. A toolkit without one adds a translated word to the value, but never replaces the value of a control.
+- `aria-valuenow` with a minimum and a maximum is a percentage in the number format of the user, unless `aria-valuetext` is there.
+- Every word that a client adds is in the language of the user.
 
 #### 2. Programmatic & Native Focus Synchronization
 - Incoming `RenderOp.SetFocus(nodeID?)` (`tag = 7`) MUST move native keyboard/accessibility focus to `nodeID` (or blur if `null`).
