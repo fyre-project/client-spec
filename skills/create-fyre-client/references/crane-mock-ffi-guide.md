@@ -28,7 +28,7 @@ Key invariants:
   - `crane_owned_bytes_t` returned by `crane_*` MUST be freed with `crane_bytes_free(bytes)`.
   - Embedder callbacks returning owned UTF-8 bytes (`dynamic_route_fn`) MUST allocate with `crane_alloc_bytes(len)`.
 - **Exported symbol groups (C ABI & pure-Zig JNI):**
-  - **Stateless VML / VSS / Accept / Wire:** `crane_bytes_free`, `crane_alloc_bytes`, `crane_mock_version`, `crane_vml_parse`, `crane_vml_parse_ex`, `crane_vml_serialize`, `crane_vss_strip_comments`, `crane_vss_resolve_url`, `crane_vss_resolve_url_ex`, `crane_vss_parse`, `crane_vss_parse_inline_style`, `crane_vss_resolve`, `crane_accept_parse`, `crane_accept_parse_detailed`, `crane_accept_format`, `crane_wire_to_json` (`kind = 1..6`, including `CRANE_WIRE_KIND_DIALECT_MANIFEST = 6`).
+  - **Stateless VML / VSS / Accept / Wire:** `crane_bytes_free`, `crane_alloc_bytes`, `crane_vml_parse`, `crane_vml_parse_ex`, `crane_vml_serialize`, `crane_vss_strip_comments`, `crane_vss_resolve_url`, `crane_vss_resolve_url_ex`, `crane_vss_parse`, `crane_vss_parse_inline_style`, `crane_vss_resolve`, `crane_accept_parse`, `crane_accept_parse_detailed`, `crane_accept_format`, `crane_wire_to_json` (`kind = 1..6`, including `CRANE_WIRE_KIND_DIALECT_MANIFEST = 6`).
   - **Geometry (`crane_geometry_*`):** `create`, `destroy`, `reset`, `update_node`, `update_scroll`, `remove_node`, `update_viewport`, `get_viewport`, `hit_test`, `get_layout_box`, `is_rendered`, `get_scroll`, `get_rendered_text`, `tracked_count`.
   - **Mock Host (`mode = 0` LocalVML, `mode = 1` Programmatic):**
     - Core lifecycle & routes: `create`, `destroy`, `set_delegate`, `start`, `shutdown`, `register_route`, `register_dynamic_route`, `register_failing_route`, `register_stylesheet`, `register_failing_stylesheet`, `unregister_stylesheet`.
@@ -47,7 +47,7 @@ All integers and IEEE-754 floats are **little-endian**. Zero external serializat
 - **Pre-Allocation Bounds Check:** Validate EVERY declared count (`child_count`, `op_count`, `element_count`, `str_list`/`kv_list` counts, `str`/`bytes` lengths) against **remaining input bytes BEFORE allocating**, alongside `MAX_LIST_ITEMS = 500,000` and `MAX_STRING_BYTES = 32 MiB`.
 - **Commit-Wide Aggregate Node Cap:** Enforce `<= 500,000` total `SubtreeNode`s across **all** subtrees combined in a single `RenderCommit`.
 - **Strict UTF-8 Validation:** Validate UTF-8 strictly on every `str` field across every language (reject invalid UTF-8 with `CRANE_MOCK_ERR_PARSE_FAILED` / `FYRE-BRIDGE-001`). Use `bytes` / `opt_bytes` for raw binary payloads (e.g., SFNT `font_bytes`).
-- **Fixed-Layout & Exact Consumption:** Every record is fixed-layout; decoders MUST verify `offset == input.len` (rejecting trailing garbage bytes). Every change to a record gets a new wire version.
+- **Fixed-Layout & Exact Consumption:** Every record is fixed-layout; decoders MUST verify `offset == input.len` (rejecting trailing garbage bytes). A record can change at any time, because an engine and its client ship together.
 
 ### Primitives
 - `u8`, `bool` (`0`/`1`), `u16`, `u32`, `i32`, `u64`, `i64`, `f64` (IEEE-754 bits)
