@@ -409,7 +409,7 @@ ElementDefinitionSpec :=
   str_list                  dispatched_events          // Emitted CustomEvent names
 ```
 
-**Arguments That Take a Name:** Some modifiers read an attribute by themselves and send an event when the user changes it, such as `isPresented` of `sheet`. They need the name of the attribute, not its value. The client lists these arguments in `attribute_references`: the name of the modifier, a dot, and the label of the argument, or its index if it has none (`sheet.isPresented`, `searchable.text`, `digitalCrownRotation.0`). There the engine leaves `attr(…)` as it is written, also with a type and a fallback. Everywhere else it puts in the value (VSS §8.3).
+**Arguments That Take a Name:** Some modifiers read an attribute by themselves and send an event when the user changes it, such as `isPresented` of `sheet`. They need the name of the attribute, not its value. The client lists these arguments in `attribute_references`: the name of the modifier, a dot, and the label of the argument, or its index if it has none (`sheet.isPresented`, `searchable.text`, `digitalCrownRotation.0`). There the engine leaves `attr(…)` as it is written, also with a type and a fallback. A `var()` inside it is still replaced. Only the arguments of the modifier itself count, not those of a call inside them. Everywhere else it puts in the value (VSS §8.3).
 
 #### Validation Rules & Exact Error Status Codes
 
@@ -564,6 +564,8 @@ LifecycleTemplate :=                // A screen from the <head> (§9.3)
 | `5` | `date` | `str iso8601` | `<DatePicker>` |
 | `6` | `multi_date` | `str_list iso8601_values` | `<MultiDatePicker>` |
 | `7` | `color` | `str css_value` | `<ColorPicker>` |
+
+**One Source for the Value:** A control with a `ControlState` takes its value only from there. The client does not read `value`, `isOn`, `selection` or `isExpanded` for it. When the page changes one of these attributes, or the property of the same name, the engine changes the `ControlState` and sends `set_control_state` with `acknowledged_edit_revision = 0`.
 
 #### `RenderCommit`
 
@@ -743,14 +745,20 @@ CallResponse :=               // respond_call (§7.4)
      - Raw `Hover`, `Focus`, or `Key` input events, or
      - Shell chrome state transitions such as switching Source Inspector tabs or toggling diagnostic overlays.
    - **No `navigate()` / Full `ResetDocument` on Form Control Edits:** Clients and showcase route handlers MUST **NEVER** call `navigate()` or emit a full `ResetDocument` in response to form control edits (`TextField`, `Toggle`, `Checkbox`, `Slider`, `Stepper`, `Picker`, `DatePicker`, `ColorPicker`). Doing so wipes active keyboard focus, destroys IME state, causes visual flicker, and pollutes back-stack history. Form edits MUST propagate exclusively via `InputEvent.EditControl` (`tag = 1`, carrying monotonic `edit_revision`) and reconcile via targeted incremental `RenderOp`s.
-5. **Typing, Cursor & IME Draft Preservation (`FyreTextDraftState` & `edit_revision` Contract):**
-   - Editable text controls (`<TextField>`, `<SecureField>`, `<TextEditor>`, `<TextInput>`) MUST guard local editing state using a per-node draft tracker modelled on `FyreTextDraftState`:
-     - Maintain a strictly monotonic per-node `local_edit_revision: u64` incremented on each local text edit and sent in `InputEvent.EditControl.edit_revision`, alongside the local draft text, **UTF-16 code-unit** selection/caret range, and active IME composition flag (`phase = 0..3`, including `3 = cancel`).
-     - When an incoming `RenderOp.SetControlState` arrives:
-       - If `acknowledged_edit_revision == 0`: authoritative server/JS override (e.g., validation rollback, formatting, clear button) — ALWAYS apply immediately.
-       - If `acknowledged_edit_revision > 0 && acknowledged_edit_revision < local_edit_revision`: stale echo of an earlier keystroke superseded by newer local edits — ignore without resetting text, cursor, or IME composition.
-       - If `acknowledged_edit_revision == local_edit_revision`: when the incoming value matches the local draft (or while an IME composition session is active), NEVER reset the native widget's text buffer, abort IME composition, or jump the UTF-16 cursor/selection range; if the server transformed or rejected the value, apply the authoritative server value cleanly.
-     - Pure cursor or selection movement without a text value change MUST **NEVER** emit `InputEvent.EditControl` (`tag = 1`) as a spurious edit loop.
+5. **Typing:**
+   - A text control counts its edits: `local_edit_revision` goes up by one with each `edit_control`, which carries it. Moving the cursor or the selection sends none.
+   - The engine answers every `edit_control` with a `set_control_state`. Its `acknowledged_edit_revision` decides what the client does with it:
+
+     | `acknowledged_edit_revision` | The value | The client |
+     |---|---|---|
+     | `0` | The page has set it by itself. | shows it |
+     | less than `local_edit_revision` | It answers an older edit. | ignores it |
+     | equal to `local_edit_revision` | It answers the newest edit. | shows it, if it differs from what the user sees |
+
+   - Where the value is the same as what the user sees, the client MUST NOT touch the text, the cursor or the selection.
+   - The client MUST NOT compare texts, or use the time, to find out what a value answers. Only the number says that.
+   - While the user composes a word with an input method (IME), a new value waits until the word is finished. If the word has changed the text, only a value with `0` is still shown then, because the engine answers the new edit.
+   - A full copy of the page (`reset_document`) contains every element that the page still has under the same node ID. An engine MUST NOT use a node ID again for another element of the same tab. So such an element keeps its view, its focus, its text and its numbers. If the engine has not answered the newest edit yet, the client ignores the value in the copy and waits for the answer.
 6. **Durable Unidirectional Property Sync on Retained Toolkits:**
    - Retained and declarative-property UI toolkits (e.g., Qt Quick / QML, GTK 4, WinUI 3, AppKit/UIKit) MUST synchronize downward host `RenderCommit` state into native control properties and modal visibility using **durable declarative downward expressions or guarded property sync** (such as QML `Binding` objects or `onIncomingChanged` guards), while dispatching user interactions strictly **upward** via standard DOM events (`EditControl` / `CustomEvent`).
    - Clients MUST **NEVER** perform two-way client-side DOM attribute writebacks, AND MUST **NEVER** use destructive one-shot imperative property assignments (e.g., QML `checked = ...`, `value = ...`, or `visible = ...` that silently overwrite and break a declarative downward binding expression), which bricks interactive controls or prevents modals/dialogs from reopening after the first interaction or `Escape` dismissal.
@@ -1149,7 +1157,7 @@ Every `FyreTabSession` owns a `NavigationCoordinator` synchronized with Crane's 
 5. **The App's Own Sites:**
    - An app has a list of **own sites**: the origin (scheme, host and port) of the first address that it opens, and every origin that its developer adds. An own site MUST be `https`. `http` counts only for `localhost`, `127.0.0.1` and `[::1]`.
    - Only own sites are shown in the app. Every other website opens in the browser of the system, where the user sees its address. A page of another site could look exactly like the app.
-   - The client MUST give the list to the engine with `setSites(sites)` before it opens the first tab, and again whenever it changes. The engine MUST NOT load a document of any other site into a tab.
+   - The client MUST give the list to the engine with `setSites(sites)` before it opens the first tab, and again whenever it changes. The engine MUST NOT load a document of any other site into a tab. `about:blank` is allowed.
 6. **Links, Scripts & Redirects:**
 
    | What leads to the address | An own site | Another site |
