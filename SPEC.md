@@ -1240,7 +1240,8 @@ To avoid flooding logs at 60–120 fps when a malformed node re-renders repeated
 2. **Severity & `stderr` Mirroring Defaults:**
    - **Debug builds:** `minimumSeverity = .warning`, `mirrorToStderr = true` (formatted line: `[Fyre WARNING][FYRE-TAG-002][tag] <vstack#12>: ...`).
    - **Release builds:** `minimumSeverity = .error`, `mirrorToStderr = false` (routed exclusively to platform structured logging: `os.Logger`, Android `Log`, Qt `qCWarning`, `tracing`, `slog`).
-3. **Observer Hub:** Expose `addObserver(...)` / `removeObserver(token)` so host apps, DevTools, and conformance tests can assert exact diagnostic counts (including zero-diagnostic sweeps).
+3. **Private Data in Logs:** In every build, a client MUST NOT write text from a page, script, server or user to the platform log in readable form. Of an address it MAY log only the scheme and host. Diagnostics MUST shorten long attribute values.
+4. **Observer Hub:** Expose `addObserver(...)` / `removeObserver(token)` so host apps, DevTools, and conformance tests can assert exact diagnostic counts (including zero-diagnostic sweeps).
 
 ### 11.3 DevTools, MCP Server & Debug-Only Inspection Overlays
 
