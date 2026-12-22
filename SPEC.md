@@ -858,13 +858,14 @@ Native UI toolkits frequently assert, trap, or exhibit undefined layout behavior
    - `http` counts like `https` for an image or a font if the page itself comes from `http` on the same computer, as during development.
    - A user name or a password in the address of a page or a link MUST be refused. `https://bank.example@evil.example/` leads to `evil.example`.
    - Every redirect MUST pass the same check before it is followed.
-   - A page MUST NOT load an image or a font from the network of the user. The client refuses `localhost` and private, link-local and loopback IP addresses, unless the page comes from the same host.
-   - Everything else is refused with `FYRE-ATTR-001`: `file:`, `javascript:`, `vbscript:`, `intent:`, `data:text/html`, and an address that cannot be parsed.
+   - A page MUST NOT load an image or a font from the network of the user. The client refuses `localhost`, `0.0.0.0`, `[::]`, and private, link-local and loopback IP addresses, unless the page comes from the same host. It SHOULD refuse a host name that leads to such an address, too, where the system tells it.
+   - A `<NavigationLink>` to another website is not refused: it opens in the browser (§9.1).
+   - Everything else is refused with `FYRE-ATTR-001`, and a deep link with `FYRE-NAV-003`: `file:`, `javascript:`, `vbscript:`, `intent:`, `data:text/html`, and an address that cannot be parsed.
    - The name of a file on disk (temporary files, caches) MUST come from the validated content or from a hash, never from an address. In the rewrite of a custom scheme (§4.4), `.` and `..` segments are refused.
    - Every `<Link>` handler MUST make this check **before** it hands the address to the system.
 5. **Strict Boolean Attribute Semantics (VML 2.1 §3.4):**
    - *Presence booleans* (`disabled`, `hidden`, `checked`, `required`, `readonly`, `multiple`, plus `autofocus`, `decorative`, `rich`): `false` when absent or explicitly `"false"` or `"0"`; `true` when present with `""`, `"true"`, `"1"`, or matching attribute name (any other value emits `FYRE-ATTR-001` and falls back to `false`).
-   - *Explicit-value booleans* (`isOn`, `isPresented`, `isExpanded`, `animate`, `showsIndicators`, `aria-*`): parse `"true"` / `"1"` as `true` and `"false"` / `"0"` as `false` (any other value emits `FYRE-ATTR-001` and falls back to the element's default).
+   - *Explicit-value booleans* (`isOn`, `isPresented`, `isExpanded`, `animate`, `showsIndicators`, `aria-hidden`, `aria-disabled`, `aria-selected`, `aria-expanded`): parse `"true"` / `"1"` as `true` and `"false"` / `"0"` as `false` (any other value emits `FYRE-ATTR-001` and falls back to the element's default).
 
 ### 5.4 Case-Sensitive Tag Lookup, Fault Isolation & Frozen Snapshots
 
@@ -1201,7 +1202,7 @@ Every `FyreTabSession` owns a `NavigationCoordinator` synchronized with Crane's 
    | A script or a redirect | Navigates the tab | The engine ends the navigation and sends `CRANE_EVENT_OPEN_URL` with `target = 0` |
    | `window.open` | The engine sends `CRANE_EVENT_OPEN_URL` with `target = 1` | The same with `target = 0` |
 
-   - `has_user_activation` says that the user has just tapped or pressed a key (the transient activation of the HTML Standard, which a redirect keeps). If it is false, the client MUST NOT open anything and emits `FYRE-NAV-004`. So a page cannot open the browser by itself.
+   - `has_user_activation` says that the user has just tapped or pressed a key (the transient activation of the HTML Standard, which a redirect keeps). If it is false, the client MUST NOT open anything and emits `FYRE-NAV-004`. So a page cannot open the browser by itself. The client also makes the check of §5.3 for a link.
    - If the tab has shown no document yet, the client also shows the `error` screen (§9.3). This happens when the first address of the app redirects to a site that is not on the list.
    - Where the system has no browser, as on Apple TV and Apple Watch, the client MUST show the address to the user instead, for example in an alert.
    - `mailto:` and `tel:` links go to the system, too.
