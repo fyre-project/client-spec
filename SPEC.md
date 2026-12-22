@@ -702,26 +702,27 @@ CallResponse :=               // respond_call (§7.4)
 
 1. **Lock-Free FIFO Callback Dispatch:** Engine hosts (`crane-mock` and Crane) ALWAYS deliver delegate events (`on_event`) and invoke hooks (`dynamic_route_fn`, `probe_fn`, `input_hook`, `dialog_hook`, `call_hook`, `profile_hook`, `destroy_ctx`) **after releasing internal engine locks**, in strict FIFO order.
 2. **No Re-Entrant Calls Under Client Locks:** Native client bridges MUST NOT invoke `crane_mock_host_*` or `crane_tab_*` while holding an outer mutex that a synchronous callback (`on_event` or `probe_fn`) might acquire. Real Crane explicitly returns `CRANE_ERR_WRONG_THREAD` if a tab call is issued re-entrantly from its Browser event thread (with the documented exception of `crane_tab_answer_dialog`).
-3. **Owned vs. Borrowed Buffers:**
+3. **Calls Return at Once:** An engine MUST return from `dispatch_input` and from every other call of the client before the page has reacted to it. A script can wait for a dialog in the middle of its reaction to a tap. So the client MUST be able to send `respond_dialog` at any time, and MUST NOT put it behind calls that have not returned yet.
+4. **Owned vs. Borrowed Buffers:**
    - Every `crane_bytes_t` slice passed into a callback is **borrowed** for the callback duration only; the bridge MUST decode or copy its bytes synchronously before returning.
    - Every `crane_owned_bytes_t` returned by `crane_*` MUST be freed with `crane_bytes_free(bytes)` (safe on `{NULL, 0}`).
    - Every embedder callback returning owned bytes back to Zig (`dynamic_route_fn`) MUST allocate the returned buffer via `crane_alloc_bytes(len)`.
-4. **Zero Unwind Across FFI / cgo / JNI Boundaries:**
+5. **Zero Unwind Across FFI / cgo / JNI Boundaries:**
    - Unwinding a host-language panic or exception across a C ABI frame is undefined behavior / process abort (and on TUI clients leaves the terminal stuck in raw/alternate-screen mode).
    - **Rust:** Every `unsafe extern "C"` callback trampoline (`on_event`, `probe_fn`, `dynamic_route_fn`, `input_hook`, `dialog_hook`, `call_hook`, `profile_hook`, `destroy_ctx`) MUST wrap its entire body in `std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ...))`, converting any panic into a safe fallback return (`false`, empty/error `crane_owned_bytes_t`, or structured diagnostic).
    - **Go:** Every `//export` cgo callback trampoline MUST install `defer func() { if r := recover(); r != nil { ... } }()` so Go panics never unwind across C frames.
    - **C++ / JNI:** C++ `extern "C"` trampolines MUST wrap bodies in `try { ... } catch (...)`; JNI callbacks MUST check and clear pending JVM exceptions (`ExceptionCheck` / `ExceptionClear`) before returning to native code.
    - **TUI Raw-Mode Safety:** Terminal clients MUST pair raw-mode / alternate-screen entry with RAII drop guards, panic hooks, and signal cleanup so panics or exits always restore normal terminal state.
-5. **UI-Thread Isolation & Zero Blocking I/O or `runBlocking` on UI / Render / Main Threads:**
+6. **UI-Thread Isolation & Zero Blocking I/O or `runBlocking` on UI / Render / Main Threads:**
    - All UI widget and `FyreNodeStore` mutations MUST execute on the toolkit's designated UI thread/actor (`@MainActor` in SwiftUI, Compose `Main` dispatcher, Qt GUI thread, Bubble Tea `Update` loop, Ratatui main loop).
    - **Strictly FORBIDDEN on UI / Render / Main Threads:** Clients MUST NEVER execute blocking network requests, synchronous disk I/O, or blocking bridge waits such as Kotlin `runBlocking` on a Main/UI/Render dispatcher or frame callback:
      - **Calls** (§7.4), especially those that show a system dialog or read a sensor (`fyre.filePicker`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications`). The answer goes back whenever it is ready, so nothing has to wait for it.
      - **HTTP & disk media/font fetching** (`FyreImageLoader`, `FyreFontRegistry`) MUST execute on background worker threads/executors and deliver decoded results back to the UI thread asynchronously.
      - **Tier-2 `<head>` lifecycle disk cache I/O** (§9.3) MUST perform file reads/writes asynchronously off the UI/render thread so commit application never stalls 60/120 fps frame rendering.
-6. **Handle Lifetime Read/Write Guards & GC-Cycle Teardown:**
+7. **Handle Lifetime Read/Write Guards & GC-Cycle Teardown:**
    - **UAF-Safe Native Handle Locks:** Every wrapper around a native FFI/JNI/cgo handle (`crane_mock_host_t*`, `crane_geometry_t*`) MUST guard access with a lifecycle read/write lock (`ReentrantReadWriteLock`, `std::shared_mutex`, `sync.RWMutex`, `RwLock`) or equivalent atomic lifetime barrier: regular API calls acquire a shared/read lock and verify the handle is live, while `destroy()` / `Close()` / `shutdown()` acquires an exclusive write lock, atomically zeroes/invalidates the handle, and only then invokes `crane_mock_host_destroy` / `crane_geometry_destroy` — eliminating use-after-free races on concurrent teardown.
    - **GC-Cycle Breakage on `Close()` / `shutdown()`:** Before releasing or destroying the native handle, bridges MUST explicitly unregister/clear all registered engine callbacks (`setDelegate(null)`, `setDialectCapabilities(..., null)`, `setInputHook(null)`, etc.) so `destroy_ctx` fires deterministically and breaks cyclic references between native handles and host-language closures / GC roots.
-7. **Deterministic GPU, Font, CSS & Network Resource Hygiene:**
+8. **Deterministic GPU, Font, CSS & Network Resource Hygiene:**
    - Every dynamically allocated GPU texture (decoded `<AsyncImage>` textures), toolkit stylesheet object (e.g., GTK `CssProvider`), font atlas rebuild (`ImFontAtlas`, `CoreText` descriptors, `QFontDatabase` entries), and HTTP client session (`URLSession`, `OkHttpClient`, `QNetworkAccessManager`) MUST have bounded, deterministic eviction and deallocation.
    - Clients MUST reuse shared HTTP sessions (never creating an un-invalidated `URLSession` per request, which leaks delegate/socket state).
    - GPU texture uploads/evictions, `CssProvider` swaps, and `ImFontAtlas` rebuilds MUST occur strictly **outside** locked render / frame-recording passes (preventing GPU driver traps, texture leaks, and unbounded CSS provider accumulation).
@@ -1199,6 +1200,7 @@ Every `FyreTabSession` owns a `NavigationCoordinator` synchronized with Crane's 
 2. **FIFO Pending Dialog Queue (`alert`, `confirm`, `prompt`):**
    - Incoming `CRANE_EVENT_DIALOG_REQUEST` payloads (`kind: 0=alert, 1=confirm, 2=prompt`) MUST be enqueued in a strict FIFO `pendingDialogs` queue keyed by `requestID: u64`.
    - `origin` is the site that asks. If the app has more than one own site (§9.1), the client MUST show its host in the dialog.
+   - A dialog MUST appear above everything that the page has open, also above a sheet, a cover or a popover that a modifier has opened.
    - Only the head dialog is presented natively at a time. When the user confirms, cancels, or submits prompt text, the client invokes `host.respondDialog(requestID, DialogResponse{ accepted, text })`, dequeues the exact matching `requestID`, and advances to the next queued dialog.
    - Closing a tab MUST auto-cancel any pending dialogs belonging to that tab so Crane's JS execution thread never deadlocks waiting for a response.
 
