@@ -1131,6 +1131,7 @@ GUI conformance classes MUST implement `FyreFontRegistry` to support both VML `<
    - **Mandatory Pre-Decode Dimension & Pixel Cap (`<= 4,096 × 4,096`):** Before allocating ANY full decoded bitmap buffer, `FyreImageLoader` MUST inspect image container headers (`CGImageSourceCopyPropertiesAtIndex`, `BitmapFactory.Options.inJustDecodeBounds = true`, `QImageReader::size()`, or header probe) and enforce a hard cap of **`<= 4,096 × 4,096` pixels** (`<= 16,777,216` pixels) on desktop/mobile (`<= 1,024 × 1,024` on watchOS/Wear OS/embedded low-memory targets) — either downsampling during decode or rejecting oversized decompression bombs cleanly before full allocation.
    - Strict URL sanitization via `SafeAttributes::sanitizeUrl()` (`http`, `https`, and bounded `data:image/*` ONLY; unconditionally rejects `file://`, `javascript:`, `vbscript:`, `intent://`, `data:text/html`, `\r\n\0`, `//`, `..`, `%2e` with `FYRE-ATTR-001`).
    - `<AsyncImage src="...">` MUST support named template slots: `phase.empty` (loading), `phase.success` (loaded image), and `phase.failure` (error/fallback).
+   - A `data:image/*` address that is too large or holds no image that can be decoded MUST render the `phase.failure` slot and emit `FYRE-ATTR-001`.
 2. **TUI Clients:**
    - Render `<Image>` / `<AsyncImage>` using **Unicode half-block (`▀` / `▄`) truecolor ANSI cells** when `color-depth=truecolor` and pixel data is available, degrading cleanly to 256-color/ASCII art or `[alt]` text (and `phase.failure` slot) on monochrome or text-only terminals.
 
