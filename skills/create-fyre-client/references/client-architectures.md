@@ -1,15 +1,15 @@
-# Reference Fyre Client Architectures (`SPEC.md` v2.0.0)
+# Reference Fyre Client Architectures (`SPEC.md`)
 
-All **10 existing Fyre clients** prove distinct Conformance Classes (`SPEC.md` §1.2) and implement the strictly unidirectional 4-layer architecture over **`crane-mock` `v0.4.0`** (sharing **`fyre-bridge-rs`** for Rust clients, **`fyre-bridge-cpp`** for C/C++ clients, and **`fyre-tck`** for golden conformance vectors). Study the closest reference client AND the cross-toolkit invariants below before writing code.
+The Fyre clients prove distinct Conformance Classes (`SPEC.md` §1.2) and implement the strictly unidirectional 4-layer architecture over **`crane-mock`** (sharing **`fyre-bridge-rs`** for Rust clients, **`fyre-bridge-cpp`** for C/C++ clients, and **`fyre-tck`** for golden conformance vectors). Study the closest reference client AND the cross-toolkit invariants below before writing code.
 
 ---
 
 ## 1. Apple Multiplatform (`fyre-swiftui` — Swift 6 / SwiftUI)
 - **Conformance Classes & Targets:** GUI Mobile/Desktop, Spatial/XR, TV, Wearable — `ios`, `ipados`, `macos`, `tvos`, `watchos`, `visionos` (Apple OS 18–26).
-- **Layer 1 Bridge:** SwiftPM `.binaryTarget("CCraneMock")` linking `CraneMock.xcframework` (`crane-mock` `v0.4.0`, zero third-party packages), wired to `crane_mock_host_register_dialect_manifest`, capability/function hooks, and DevTools C ABI.
+- **Layer 1 Bridge:** SwiftPM `.binaryTarget("CCraneMock")` linking `CraneMock.xcframework` (`crane-mock`, zero third-party packages), wired to `crane_mock_host_register_dialect_manifest`, capability/function hooks, and DevTools C ABI.
 - **Layer 2 Runtime Patterns:**
   - `@MainActor` + `@Observable` fine-grained reactive `FyreNodeStore` & `FyreNode` with strictly unidirectional event dispatch (SwiftUI `Binding<T>` wrappers read DOM state one-way and dispatch upward DOM events only — zero client-side DOM attribute writeback).
-  - Hand-maintained SwiftUI modifiers across `View`, `Text`, `Image`, and `Shape` contexts with 512-entry LRU cache (`modifierGeneration` invalidation), 32 KiB / 128-mod / 64-depth / 1,024-AST DoS caps, and VSS 1.1 §11 context partitioning (`FYRE-MOD-003`).
+  - Hand-maintained SwiftUI modifiers across `View`, `Text`, `Image`, and `Shape` contexts with 512-entry LRU cache (`modifierGeneration` invalidation), 32 KiB / 128-mod / 64-depth / 1,024-AST DoS caps, and VSS §11 context partitioning (`FYRE-MOD-003`).
   - Frozen swipe-back navigation snapshots (16-entry LRU, `@Environment(\.fyreIsFrozenSnapshot)` suppressing stale events with `FYRE-EVT-002`).
   - `CoreText` runtime web font registration (`FyreFontRegistry`, `CRANE_EVENT_FONT_FACE` raw binary `font_bytes`, 16 MiB cap, `FYRE-FONT-002` on WOFF/WOFF2) + `FyreImageLoader` (pre-decode `4096×4096` cap) + pluggable `FyreImageResourceFetcher` / `FyreFontResourceFetcher`.
   - Vision Pro spatial scenes (`<RealityView>`, `<Model3D>`, `.glassEffect()`), Apple TV 10-foot focus cards, Apple Watch compact vertical pages.
@@ -21,7 +21,7 @@ All **10 existing Fyre clients** prove distinct Conformance Classes (`SPEC.md` �
 - **Layer 1 Bridge:** Pure-Zig JNI (`libcrane_mock.so` in `jniLibs/{arm64-v8a,x86_64}` + desktop JVM `.dylib`/`.so` — zero Android NDK required), including `nativeHostRegisterDialectManifest`, `nativeHostSetSites`, `nativeHostRespondCall`, and `nativeHostStartDevtools`/`StopDevtools`.
 - **Layer 2 Runtime Patterns:**
   - Single normalized dialect `jetpack` (`text/jetpack+vml`, `text/jetpack+vss`, `<!doctype jetpack+vml>`) rendering via Jetpack Compose Material 3.
-  - VSS 1.1 §11 separation: extracts Material 3 text/container properties (`fontSize`, `fontWeight`, `containerColor`, `tonalElevation`) alongside ordered Compose `Modifier` chains (`fillMaxWidth()`, `padding()`, `clip()`, `shadow()`, `background()`).
+  - VSS §11 separation: extracts Material 3 text/container properties (`fontSize`, `fontWeight`, `containerColor`, `tonalElevation`) alongside ordered Compose `Modifier` chains (`fillMaxWidth()`, `padding()`, `clip()`, `shadow()`, `background()`).
   - Rich `<Text>` via `AnnotatedString`, `FyreFontRegistry` (`Typeface.createFromFile` from raw `font_bytes`), `FyreImageLoader` (`inJustDecodeBounds` pre-decode cap), canonical-origin 4-tier `<head>` lifecycle cache (SHA-256 disk JSON), 16-entry frozen snapshot LRU, and full 25-code `FYRE-*` catalog.
   - Coroutine-driven declarative motion (`<AnimatedBox>`, `<KeyframeAnimator>`, `<PhaseAnimator>`, `<AnimatedCounter>`, `<AnimatedVisibility>`, `<Crossfade>`).
   - Separate Wear OS module (`:app-wear`) + Leanback TV launcher activity & `320×180` TV banner.
@@ -30,7 +30,7 @@ All **10 existing Fyre clients** prove distinct Conformance Classes (`SPEC.md` �
 
 ## 3. Linux / Cross-Platform Desktop (`fyre-qt` — C++20 / Qt 6 Quick QML)
 - **Conformance Classes & Targets:** GUI Desktop / Embedded — `omarchy` (Hyprland + Quickshell), `linux` (KDE Plasma 6, GNOME/Wayland), `macos`, `windows`.
-- **Layer 1 Bridge:** Shared **`fyre-bridge-cpp`** linking static `libcrane_mock.a` (`v0.4.0`) via CMake (`#include "crane_mock.h"`), full `FYRE_WIRE_V2` codec including `DialectManifest` and DevTools/MCP hooks.
+- **Layer 1 Bridge:** Shared **`fyre-bridge-cpp`** linking static `libcrane_mock.a` via CMake (`#include "crane_mock.h"`), full `FYRE_WIRE_V2` codec including `DialectManifest` and DevTools/MCP hooks.
 - **Layer 2 Runtime Patterns:**
   - `QObject` / `QAbstractListModel` reactive store driving native Qt Quick / QML scene graph components (`FyreNodeRenderer.qml` + `FyreShowcaseWindow.qml`) with durable unidirectional downward `Binding` sync and upward DOM event dispatch.
   - Compositor-aware RFC 9110 `Accept` parameters (`target=omarchy; compositor=hyprland; theme=tokyo-night; tiling=true`) + live Omarchy theme switcher driving VSS `@media (theme: ...)`.
@@ -43,7 +43,7 @@ All **10 existing Fyre clients** prove distinct Conformance Classes (`SPEC.md` �
 - **`fyre-gtk` (GTK 4 + Libadwaita):** Retained GTK 4 widget tree keyed by `FyreNodeID` (in-place reconciliation, deterministic `CssProvider` eviction outside render passes, XDG portal capabilities, Wayland/GNOME/Omarchy desktop chrome).
 - **`fyre-iced` (Iced GPU Desktop):** Elm-architecture GPU-accelerated desktop renderer (`macos`, `linux`, `windows`) with crisp HiDPI vector typography, virtualized 10k-row scrolling, and non-clobbering live resize.
 - **`fyre-gpui` (GPUI GPU Desktop):** High-framerate GPU desktop client (`macos`, `linux`, `windows`) with native `TitlebarOptions.title`, `window_min_size`, native macOS menu bar (`⌘Q`/`⌘W`/`⌘C`/`⌘X`/`⌘V`/`⌘A`/`⌘R`/`⌘I`), clean quit-on-last-window-close, and dual-theme semantic palette tokens.
-- **Shared Layer 1 (`fyre-bridge-rs`):** All Rust clients share `fyre-bridge-rs` over static `libcrane_mock.a` (`v0.4.0`) with `std::panic::catch_unwind` FFI trampolines, `RwLock` handle guards, strict UTF-8 / pre-allocation / 500k-node wire decoding, and `fyre-tck` golden vector verification.
+- **Shared Layer 1 (`fyre-bridge-rs`):** All Rust clients share `fyre-bridge-rs` over static `libcrane_mock.a` with `std::panic::catch_unwind` FFI trampolines, `RwLock` handle guards, strict UTF-8 / pre-allocation / 500k-node wire decoding, and `fyre-tck` golden vector verification.
 
 ## 5. C++ Immediate-Mode & Embedded Clients (`fyre-dear-imgui`, `fyre-lvgl` — C/C++ + `fyre-bridge-cpp`)
 - **`fyre-dear-imgui` (C++20 / Dear ImGui):** Immediate-mode GPU desktop/tools renderer (`macos`, `linux`, `windows`) rasterizing crisp HiDPI TTF fonts at `DisplayFramebufferScale` (zero 1x blurry 13px bitmap defaults) with `ImFontAtlas` & GPU texture rebuilds strictly outside locked render passes.
@@ -52,7 +52,7 @@ All **10 existing Fyre clients** prove distinct Conformance Classes (`SPEC.md` �
 
 ## 6. Rust Terminal UI (`fyre-ratatui` — Rust / Ratatui + Crossterm)
 - **Conformance Classes & Targets:** TUI / Terminal (`terminal` — truecolor, narrow split panes `< 90` cols, SSH 256-color, monochrome).
-- **Layer 1 Bridge:** Shared **`fyre-bridge-rs`** over static `libcrane_mock.a` (`v0.4.0`, zero XML/CSS crate dependencies).
+- **Layer 1 Bridge:** Shared **`fyre-bridge-rs`** over static `libcrane_mock.a` (zero XML/CSS crate dependencies).
 - **Layer 2 Runtime Patterns:**
   - Immediate-mode frame renderer mapping PascalCase VML nodes (`VStack`, `HStack`, `Card`, `Text`, `Button`, `TextInput`, `Checkbox`, `RadioItem`, `Slider`, `Stepper`, `Tabs`, `Table`, `Canvas`, `Sparkline`, `BarChart`, `Gauge`) directly into Ratatui `Rect`s & `Widget`s with 10k-row virtualized list/table support.
   - Terminal-specific `Accept` & `@media` parameters: `cols`, `rows`, `color-depth=truecolor|256|ansi16|mono`, `unicode`, `mouse`.
@@ -62,7 +62,7 @@ All **10 existing Fyre clients** prove distinct Conformance Classes (`SPEC.md` �
 
 ## 7. Go Terminal UI (`fyre-bubbletea` — Go / Bubble Tea v2 + Lip Gloss v2)
 - **Conformance Classes & Targets:** TUI / Terminal (`terminal` — truecolor, narrow panes, SSH 256-color, monochrome).
-- **Layer 1 Bridge:** Static `libcrane_mock.a` (`v0.4.0`) via Go `cgo` (`#include "crane_mock.h"`).
+- **Layer 1 Bridge:** Static `libcrane_mock.a` via Go `cgo` (`#include "crane_mock.h"`).
 - **Layer 2 Runtime Patterns:**
   - Elm-architecture `Model`/`Update`/`View` loop (`charm.land/bubbletea/v2`) with `MouseModeCellMotion` and exact 1-cell-accurate `HitRect` registry + live `GeometrySnapshot` cell updates + 10k-row virtualized lists/tables.
   - Boot-frozen `DialectManifest` registration, `RegisterElement` / `RegisterModifier` / `RegisterFunction` / `RegisterCapability` (OSC 52 clipboard, BEL haptics, OSC 9/99 notifications, interactive TUI `pick` file selector), 16-entry LRU frozen snapshots (`FYRE-EVT-002`), canonical-origin SHA-256 Tier-2 lifecycle disk cache, and hardened loopback/Bearer/Origin DevTools + MCP JSON-RPC server.
@@ -71,7 +71,7 @@ All **10 existing Fyre clients** prove distinct Conformance Classes (`SPEC.md` �
 
 ---
 
-## 8. Cross-Toolkit Pitfalls & Mandatory Engineering Invariants (`SPEC.md` v2.0.0)
+## 8. Cross-Toolkit Pitfalls & Mandatory Engineering Invariants (`SPEC.md`)
 
 When architecting any new Fyre client (retained widget tree, declarative scene graph, immediate-mode GPU, embedded, or TUI), design these patterns into Layer 1 & Layer 2 from day one:
 

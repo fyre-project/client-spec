@@ -4,7 +4,7 @@
 **Status:** Living Normative Specification (supersedes `SPEC.md` v1.2.0)  
 **Media Types:** `text/<dialect>+vml` · `text/<dialect>+vss` · `text/vss`  
 **Wire Protocol:** `FYRE_WIRE_V2` (`0x46595202`, on-wire little-endian bytes `02 52 59 46`) · `crane-mock` C ABI `v0.4.0`  
-**Companion Specifications:** [View Markup Language (VML) 2.1.0](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md) · [View Style Sheets (VSS) 1.1.0](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md) · [Crane Mock C ABI (`crane_mock.h`)](https://github.com/fyre-project/crane-mock/blob/main/include/crane_mock.h) · [Crane Platform Protocol](https://github.com/crana-casa/crane)
+**Companion Specifications:** [View Markup Language (VML) 2.2.0](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md) · [View Style Sheets (VSS) 1.2.0](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md) · [Crane Mock C ABI (`crane_mock.h`)](https://github.com/fyre-project/crane-mock/blob/main/include/crane_mock.h) · [Crane Platform Protocol](https://github.com/crana-casa/crane)
 
 ---
 
@@ -12,7 +12,7 @@
 
 A **Fyre Native Client** is a thin, idiomatic native UI rendering runtime that connects the **[Crane](https://github.com/crana-casa/crane)** web engine (or the shared Zig **[`crane-mock`](https://github.com/fyre-project/crane-mock)** core engine during development, testing, and showcase execution) to a real native UI toolkit — such as SwiftUI, Jetpack Compose, Qt 6 Quick, GTK 4, Iced, GPUI, Dear ImGui, LVGL, Ratatui, Bubble Tea, WinUI 3, Slint, or Flutter.
 
-Whereas [VML 2.1.0](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md) defines the document markup and [VSS 1.1.0](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md) defines the stylesheet cascade, **this specification defines the complete engineering contract of the native client itself**:
+Whereas [VML](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md) defines the document markup and [VSS](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md) defines the stylesheet cascade, **this specification defines the complete engineering contract of the native client itself**:
 
 1. How a client boots, registers its truthful native UI vocabulary as first-class **Custom Elements** in Crane (frozen at `engine.start()` via `DialectManifest`), and negotiates device profiles over RFC 9110 `Accept`.
 2. How the `fyre-bridge` layer exchanges strictly **unidirectional** atomic `RenderCommit` batches (downward), DOM `FyreInputEvent`s (`0..6`, upward — two-way client-side data binding is **FORBIDDEN**), and live `GeometrySnapshot` measurements over `FYRE_WIRE_V2` with zero-unwind FFI safety, non-blocking UI threads, deterministic resource hygiene, and in-place incremental widget reconciliation with `edit_revision` editing preservation.
@@ -36,7 +36,7 @@ The key words `MUST`, `MUST NOT`, `REQUIRED`, `SHALL`, `SHALL NOT`, `SHOULD`, `S
    - [1.4 Reference 10-Client Conformance Matrix](#14-reference-10-client-conformance-matrix)
 2. [Dialect Normalization, Media Types & RFC 9110 Content Negotiation](#2-dialect-normalization-media-types--rfc-9110-content-negotiation)
    - [2.1 Single-Token Dialect Normalization](#21-single-token-dialect-normalization)
-   - [2.2 Normative RFC 9110 `Accept` Parameter Catalog](#22-normative-rfc-9110-accept-parameter-catalog)
+   - [2.2 The Client Profile](#22-the-client-profile)
    - [2.3 Live Runtime Environment Synchronization](#23-live-runtime-environment-synchronization)
 3. [Boot-Time Crane Registration & Custom Element Protocol](#3-boot-time-crane-registration--custom-element-protocol)
    - [3.1 Process, Browser & Dialect Boot Sequence](#31-process-browser--dialect-boot-sequence)
@@ -50,12 +50,12 @@ The key words `MUST`, `MUST NOT`, `REQUIRED`, `SHALL`, `SHALL NOT`, `SHOULD`, `S
    - [4.2 Normative Wire Enumerations & Payloads (`FYRE_WIRE_V2`)](#42-normative-wire-enumerations--payloads-fyre_wire_v2)
    - [4.3 Threading, Locking, FFI & Resource Safety Invariants](#43-threading-locking-ffi--resource-safety-invariants)
    - [4.4 Atomic Commits, Incremental Reconciliation, Stack Safety, Memory Pressure & Application Lifecycle](#44-atomic-commits-incremental-reconciliation-stack-safety-memory-pressure--application-lifecycle)
-5. [VML 2.1 Client-Side Parsing, Sanitization & Responsibility Boundary](#5-vml-21-client-side-parsing-sanitization--responsibility-boundary)
+5. [VML Client-Side Parsing, Sanitization & Responsibility Boundary](#5-vml-client-side-parsing-sanitization--responsibility-boundary)
    - [5.1 Crane Core vs. Native Client Parsing Boundary](#51-crane-core-vs-native-client-parsing-boundary)
    - [5.2 Cold-Start `<head>` Envelope Extraction](#52-cold-start-head-envelope-extraction)
    - [5.3 `SafeAttributes` Sanitization Contract](#53-safeattributes-sanitization-contract)
    - [5.4 Case-Sensitive Tag Lookup, Fault Isolation & Frozen Snapshots](#54-case-sensitive-tag-lookup-fault-isolation--frozen-snapshots)
-6. [VSS 1.1 Dialect Parsing, Modifier Engine & `@supports` Contract](#6-vss-11-dialect-parsing-modifier-engine--supports-contract)
+6. [VSS Dialect Parsing, Modifier Engine & `@supports` Contract](#6-vss-dialect-parsing-modifier-engine--supports-contract)
    - [6.1 Crane VSS Core vs. Native Dialect `ModifierParser` Boundary](#61-crane-vss-core-vs-native-dialect-modifierparser-boundary)
    - [6.2 Lexer/Parser Architecture, LRU Cache & Security Budgets](#62-lexerparser-architecture-lru-cache--security-budgets)
    - [6.3 Value Resolution (`SyntaxConvertible`) & VSS §11 Partitioning](#63-value-resolution-syntaxconvertible--vss-11-partitioning)
@@ -103,7 +103,7 @@ Every conformant Fyre client MUST organize its codebase and package/target graph
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Layer 4: Showcase & Developer Tooling                                        │
 │   `fyre-showcase-kit` · Showcase App · `Example/FyreStarter` · `scripts/`    │
-│   • 16 interactive VML 2.1 + VSS 1.1 showcase screens                        │
+│   • 16 interactive VML + VSS showcase screens                        │
 │   • 3-tab syntax-highlighted Source Inspector (`VML` · `<d>.vss` · tokens)   │
 │   • `--route /path` deep-link CLI flag · `run-showcase.sh` · `benchmark.sh`  │
 │   • Faceted Glass Planes brand assets (`fyre-project/fyre-brand`)            │
@@ -177,7 +177,7 @@ Because Fyre spans every native UI ecosystem from spatial headsets to headless S
 
 ### 1.4 Reference 10-Client Conformance Matrix
 
-The ten existing Fyre clients establish the verified baseline across all Conformance Classes (backed by `crane-mock` `v0.4.0`, shared `fyre-bridge-rs` / `fyre-bridge-cpp`, and `fyre-tck`):
+The ten existing Fyre clients establish the verified baseline across all Conformance Classes (backed by `crane-mock`, shared `fyre-bridge-rs` / `fyre-bridge-cpp`, and `fyre-tck`):
 
 | Client | Language / Toolkit | Dialect | Conformance Classes | Bridge Binding | Opt-In Privacy Modules |
 |---|---|---|---|---|---|
@@ -210,62 +210,15 @@ Every Fyre client MUST normalize under **one single lowercase `<dialect>` token*
 | Shared Dialect-Agnostic Token Sheet | `text/vss` | `text/vss` |
 | `DialectManifest.dialect` / Capability ID | `"<dialect>"` | `"winui"` |
 
-When parsing incoming `Accept` or `Content-Type` headers, both Crane and client bridges MUST treat `application/<dialect>+vml` as an alias for `text/<dialect>+vml` (VML 2.1 §4.1), while ALWAYS emitting `text/<dialect>+vml` in outbound requests.
+When parsing incoming `Accept` or `Content-Type` headers, both Crane and client bridges MUST treat `application/<dialect>+vml` as an alias for `text/<dialect>+vml` (VML §4.1), while ALWAYS emitting `text/<dialect>+vml` in outbound requests.
 
-### 2.2 Normative RFC 9110 `Accept` Parameter Catalog
+### 2.2 The Client Profile
 
-Clients MUST construct their live `FyreClientProfile` and serialize it through `crane_accept_format` (RFC 9110 §5.6.4 parameter quoting — values containing non-token characters such as `/` in `America/New_York` MUST be double-quoted).
+[VML, Section 4.2](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#42-the-client-profile) lists the parameters of the profile, their values, and the servers that get them. This is what it means for a client:
 
-#### Universal Parameters (ALL Clients)
-
-| Parameter | Format / Allowed Values | Runtime Mutable? | Notes |
-|---|---|---|---|
-| `target` | Canonical 19 device target tokens: `ios`, `ipados`, `macos`, `tvos`, `watchos`, `visionos`, `android`, `android-tv`, `wear-os`, `android-xr`, `linux`, `omarchy`, `windows`, `kiosk`, `automotive`, `watch`, `embedded`, `desktop-sim`, `terminal` | No (or preset override) | Primary device/OS target identifier *(legacy unhyphenated `androidtv`, `wearos`, `androidxr` MAY be accepted on parse only and MUST NEVER be emitted)* |
-| `os` | `<major>.<minor>` (e.g., `26.0`, `15.0`, `6.12`) | No | OS or runtime version |
-| `input` | `touch` \| `pointer` \| `focus` \| `crown` \| `gaze` \| `keyboard` | Yes | Primary active input modality |
-| `color-scheme` | `light` \| `dark` | Yes | Always the concrete resolved scheme (`system` MUST NEVER be emitted in `Accept`); maps to VSS `@media (prefers-color-scheme: light \| dark)` |
-| `contrast` | `standard` \| `increased` | Yes | Maps to VSS `@media (prefers-contrast: ...)` |
-| `reduced-motion` | `true` \| `false` | Yes | Maps to VSS `@media (prefers-reduced-motion: ...)` |
-| `locale` | BCP 47 tag (e.g., `en-US`, `ja-JP`, `ar-SA`) | Yes | Active user locale |
-| `dir` | `ltr` \| `rtl` | Yes | Layout direction |
-| `scale` | Positive decimal scale factor (e.g., `1`, `2`, `3`) | Yes | Display backing scale / DPR |
-| `width` | Non-negative logical width (points/dp/cols) | Yes | Current viewport width |
-| `height` | Non-negative logical height (points/dp/rows) | Yes | Current viewport height |
-
-#### Mobile, Tablet, Wearable & Spatial Parameters (As Applicable)
-
-| Parameter | Format / Allowed Values | Runtime Mutable? | Notes |
-|---|---|---|---|
-| `orientation` | `portrait` \| `landscape` | Yes | Current viewport orientation |
-| `h-size` | `compact` \| `regular` | Yes | Horizontal size class |
-| `v-size` | `compact` \| `regular` | Yes | Vertical size class |
-| `gamut` | `srgb` \| `p3` \| `rec2020` | Yes | Display color gamut |
-| `reduced-transparency` | `true` \| `false` | Yes | Accessibility reduced transparency |
-| `dynamic-type` | `xSmall`..`xxxLarge`, `accessibility1`..`accessibility5` | Yes | User preferred text size category |
-| `bold-text` | `true` \| `false` | Yes | Accessibility bold text preference |
-| `spatial` | `window` \| `volume` \| `immersive` | Yes | Omitted on non-spatial targets |
-| `tz` | Quoted IANA time zone (e.g., `"America/New_York"`) | Yes | Local time zone |
-| `calendar` | BCP 47 calendar identifier (`gregorian`, `japanese`, ...) | Yes | User calendar |
-| `measure` | `metric` \| `us` \| `uk` | Yes | Measurement system |
-| `hour-cycle` | `h12` \| `h23` | Yes | 12-hour vs 24-hour clock |
-
-#### Desktop Window Manager Parameters (Desktop / Linux / Qt Clients)
-
-| Parameter | Format / Allowed Values | Runtime Mutable? | Notes |
-|---|---|---|---|
-| `compositor` | `hyprland` \| `kwin` \| `mutter` \| `sway` \| `quartz` \| `dwm` \| `x11` | No | Active display server / compositor |
-| `theme` | Lowercase theme token (e.g., `tokyo-night`, `catppuccin`, `gruvbox`, `nord`, `rose-pine`, `kanagawa`) | Yes | Active desktop/compositor theme |
-| `tiling` | `true` \| `false` | Yes | Whether window is managed by a tiling WM |
-
-#### Terminal UI Parameters (TUI Clients)
-
-| Parameter | Format / Allowed Values | Runtime Mutable? | Notes |
-|---|---|---|---|
-| `cols` | Positive integer column count (e.g., `120`) | Yes | Live terminal width in character cells |
-| `rows` | Positive integer row count (e.g., `40`) | Yes | Live terminal height in character cells |
-| `color-depth` | `truecolor` \| `256` \| `ansi16` \| `mono` | Yes | Active terminal color capability |
-| `unicode` | `true` \| `false` | Yes | Box-drawing & Braille Unicode support |
-| `mouse` | `true` \| `false` | Yes | SGR mouse tracking active |
+1. Each window has a `FyreClientProfile` with every parameter that the platform knows. The client gives it to the engine (§2.3). The engine writes the `Accept` header of every request, with all of the profile for the app's own sites (§9.1) and with the short form for every other server.
+2. A client that loads something by itself, such as an image, MUST follow the same rule. `crane_accept_format` writes a profile as a header and quotes its values.
+3. `color-scheme` is always the color scheme that the window shows, `light` or `dark`. `system` MUST NOT be sent.
 
 ### 2.3 Live Runtime Environment Synchronization
 
@@ -282,7 +235,7 @@ Whenever any runtime-mutable OS, window, terminal, or accessibility property cha
 
 ## 3. Boot-Time Crane Registration & Custom Element Protocol
 
-This section specifies the exact, normative protocol by which a Fyre native client registers its UI dialect and native view vocabulary with **Crane** (and `crane-mock` `v0.4.0`) at boot time — turning every built-in and custom native view into a first-class, case-preserving **Custom Element** in Crane's DOM and JavaScript runtime.
+This section specifies the exact, normative protocol by which a Fyre native client registers its UI dialect and native view vocabulary with **Crane** (and `crane-mock`) at boot time — turning every built-in and custom native view into a first-class, case-preserving **Custom Element** in Crane's DOM and JavaScript runtime.
 
 ### 3.1 Process, Browser & Dialect Boot Sequence
 
@@ -310,7 +263,7 @@ sequenceDiagram
     Host->>JS: 12. Bind dialect-scoped CustomElementRegistry from DialectManifest
     Host-->>App: 13. CRANE_EVENT_DOCUMENT_START (realm ready, zero page script run)
     Host->>Parser: 14. Case-preserving XML/VML parse and construct VmlElement instances
-    Parser->>JS: 15. Execute scripts and evaluate VSS 1.1 cascade (@supports probe)
+    Parser->>JS: 15. Execute scripts and evaluate VSS cascade (@supports probe)
     Host-->>App: 16. CRANE_EVENT_RENDER_COMMIT (ResetDocument + styleTable)
     App->>Host: 17. Native layout pass -> crane_geometry_update_node + notifyLayoutUpdated
 ```
@@ -337,14 +290,14 @@ Without dialect registration, `text/swiftui+vml` or `text/jetpack+vml` would fal
 
 1. **VML Document Classification:** When a `DialectManifest` has been registered on the Browser for `<dialect>`, `document_type.classifyWith` MUST classify any response whose MIME essence equals `text/<dialect>+vml` or the legacy alias `application/<dialect>+vml` (or matches `manifest.content_type`) as a **VML document class** (`.vml` bound to `<dialect>`), NEVER `.external` and NEVER `.html`.
 2. **Case-Preserving XML/VML Tree Builder:** A `.vml` document MUST dispatch through Crane's case-preserving XML parsing pipeline (`src/html/xml_document_parser.zig` + `xml.Parser`) configured with:
-   - Default VML XML namespace `https://fyre.dev/vml` (VML 2.1 §3.2) when no explicit `xmlns` is specified on the root `<vml>` element.
+   - Default VML XML namespace `https://fyre.dev/vml` (VML §3.2) when no explicit `xmlns` is specified on the root `<vml>` element.
    - Exact case preservation for all element local names (`<VStack>`, `<NavigationStack>`, `<LazyColumn>`, `<Button>`, `<Link>`) and all attribute local names (`systemName`, `isOn`, `cornerRadius`).
-   - Strict VML 2.1 §2.3 parser security: permit at most ONE leading subset-free `<!doctype <dialect>+vml>` or `<!doctype vml>` preamble, and reject DTD internal/external subsets (`[...]`, `SYSTEM`, `PUBLIC`), `<!ENTITY>`, `<!ATTLIST>`, `<!ELEMENT>`, and `<!NOTATION>`.
+   - Strict VML §2.3 parser security: permit at most ONE leading subset-free `<!doctype <dialect>+vml>` or `<!doctype vml>` preamble, and reject DTD internal/external subsets (`[...]`, `SYSTEM`, `PUBLIC`), `<!ENTITY>`, `<!ATTLIST>`, `<!ELEMENT>`, and `<!NOTATION>`.
    - XML scripting support enabled (`Options.scripting = true`) so `<script>` elements inside `<head>` and `<body>` prepare and execute per standard web semantics.
 
 #### Normative Case-Sensitivity Rule for Reserved Envelope Tags
 
-Because VML is strictly case-sensitive XML, **ONLY the nine exact lowercase VML Core envelope tags are reserved** (verified in `crane-mock/src/vml_custom_elements.zig` and VML 2.1 §3.2):
+Because VML is strictly case-sensitive XML, **ONLY the nine exact lowercase VML Core envelope tags are reserved** (verified in `crane-mock/src/vml_custom_elements.zig` and VML §3.2):
 
 ```text
 RESERVED_ENVELOPE_TAGS = { "vml", "head", "body", "title", "meta", "link", "script", "style", "template" }
@@ -389,10 +342,10 @@ To unify native UI elements with Crane's real Custom Element & `ElementInternals
 
 ### 3.4 Normative `DialectManifest` Schema, C ABI & `FYRE_WIRE_V2` Binary Format
 
-#### C ABI & JNI Entry Points (`crane-mock` `v0.4.0` & Real Crane Alignment)
+#### C ABI & JNI Entry Points (`crane-mock` & Real Crane Alignment)
 
 ```c
-/* crane_mock.h (v0.4.0) */
+/* crane_mock.h */
 #define CRANE_MOCK_WIRE_MAGIC            0x46595202u /* little-endian on-wire bytes: 02 52 59 46 */
 #define CRANE_WIRE_KIND_DIALECT_MANIFEST 6u
 #define CRANE_QUERY_DIALECT_MANIFEST     14u
@@ -819,7 +772,7 @@ CallResponse :=               // respond_call (§7.4)
 
 ---
 
-## 5. VML 2.1 Client-Side Parsing, Sanitization & Responsibility Boundary
+## 5. VML Client-Side Parsing, Sanitization & Responsibility Boundary
 
 ### 5.1 Crane Core vs. Native Client Parsing Boundary
 
@@ -827,7 +780,7 @@ Conformant clients backed by Crane or `crane-mock` MUST NOT write a duplicate ge
 
 | Parsing / Validation Concern | Owner | Notes |
 |---|---|---|
-| Full VML 2.1 XML 1.0 tokenization, entity decoding, XXE/DTD rejection, `<vml>`/`<head>`/`<body>` envelope parsing | **Crane / `crane-mock`** | Exposed via `crane_vml_parse_ex` and `LocalVMLMockHost` |
+| Full VML XML 1.0 tokenization, entity decoding, XXE/DTD rejection, `<vml>`/`<head>`/`<body>` envelope parsing | **Crane / `crane-mock`** | Exposed via `crane_vml_parse_ex` and `LocalVMLMockHost` |
 | Live DOM tree, `<script>` execution, incremental diff generation, `RenderCommit` emission | **Crane / `crane-mock`** | Native client only mirrors `RenderOp`s |
 | Cold-start Tier-2 / Tier-3 `<head>` lifecycle template parsing before engine/network boot | **Client calling `crane_vml_parse_ex(..., extract_envelope = true)`** | Reuses `crane-mock`'s exact XML/VML parser — zero duplicate XML parser! |
 | Attribute value typing & bounds sanitization (`NaN`, `±Inf`, ranges, URL schemes) | **Native Client (`SafeAttributes`)** | Emits `FYRE-ATTR-001` on invalid values |
@@ -836,7 +789,7 @@ Conformant clients backed by Crane or `crane-mock` MUST NOT write a duplicate ge
 
 ### 5.2 Cold-Start `<head>` Envelope Extraction
 
-To render branded `launch`, `connecting`, `disconnected`, and `error` templates before the network or Service Worker responds (Tiers 2–3 in §9.3), the client extracts lifecycle templates by invoking `crane_vml_parse_ex(vml, &next_id, /*extract_envelope=*/true, &wire, &err, &line, &col)` (or its bridge wrapper). Only **direct child elements of `<head>`** carrying `template="launch" | "connecting" | "disconnected" | "error"` are extracted as lifecycle templates (VML 2.1 §5.3). Extracted templates MUST be genuinely rendered through the client's VML/VSS renderer rather than discarded in favor of hardcoded native fallback cards (§9.3).
+To render branded `launch`, `connecting`, `disconnected`, and `error` templates before the network or Service Worker responds (Tiers 2–3 in §9.3), the client extracts lifecycle templates by invoking `crane_vml_parse_ex(vml, &next_id, /*extract_envelope=*/true, &wire, &err, &line, &col)` (or its bridge wrapper). Only **direct child elements of `<head>`** carrying `template="launch" | "connecting" | "disconnected" | "error"` are extracted as lifecycle templates (VML §5.3). Extracted templates MUST be genuinely rendered through the client's VML/VSS renderer rather than discarded in favor of hardcoded native fallback cards (§9.3).
 
 ### 5.3 `SafeAttributes` Sanitization Contract
 
@@ -863,7 +816,7 @@ Native UI toolkits frequently assert, trap, or exhibit undefined layout behavior
    - Everything else is refused with `FYRE-ATTR-001`, and a deep link with `FYRE-NAV-003`: `file:`, `javascript:`, `vbscript:`, `intent:`, `data:text/html`, and an address that cannot be parsed.
    - The name of a file on disk (temporary files, caches) MUST come from the validated content or from a hash, never from an address. In the rewrite of a custom scheme (§4.4), `.` and `..` segments are refused.
    - Every `<Link>` handler MUST make this check **before** it hands the address to the system.
-5. **Strict Boolean Attribute Semantics (VML 2.1 §3.4):**
+5. **Strict Boolean Attribute Semantics (VML §3.4):**
    - *Presence booleans* (`disabled`, `hidden`, `checked`, `required`, `readonly`, `multiple`, plus `autofocus`, `decorative`, `rich`): `false` when absent or explicitly `"false"` or `"0"`; `true` when present with `""`, `"true"`, `"1"`, or matching attribute name (any other value emits `FYRE-ATTR-001` and falls back to `false`).
    - *Explicit-value booleans* (`isOn`, `isPresented`, `isExpanded`, `animate`, `showsIndicators`, `aria-hidden`, `aria-disabled`, `aria-selected`, `aria-expanded`): parse `"true"` / `"1"` as `true` and `"false"` / `"0"` as `false` (any other value emits `FYRE-ATTR-001` and falls back to the element's default).
 
@@ -875,7 +828,7 @@ Native UI toolkits frequently assert, trap, or exhibit undefined layout behavior
      - Check the O(1) ASCII case-insensitive index (`suggest(tagName)`).
      - If a canonical casing match exists (e.g., `<vstack>` → `<VStack>`), emit `FYRE-TAG-002` with hint `"Did you mean <VStack>?"`.
      - Otherwise emit `FYRE-TAG-001`.
-     - Render the node's child elements **transparently** inside a neutral group container without applying the unknown node's modifiers to unrelated children (VML 2.1 §15).
+     - Render the node's child elements **transparently** inside a neutral group container without applying the unknown node's modifiers to unrelated children (VML §15).
 2. **Template Slot Lookup (`FYRE-TAG-003`) & Reserved Tag Collision (`FYRE-TAG-004`):**
    - When a view or modifier references `:slotName` (e.g., `overlay(content: :badge)`) and no direct child element carries `template="slotName"`, emit `FYRE-TAG-003` and omit the missing slot cleanly.
    - Attempting to register any of the 9 exact lowercase reserved envelope tags (`vml`, `head`, `body`, `title`, `meta`, `link`, `script`, `style`, `template`) as a dialect Custom Element MUST reject registration (`CRANE_MOCK_ERR_INVALID_ARGUMENT`) and emit `FYRE-TAG-004`.
@@ -888,13 +841,13 @@ Native UI toolkits frequently assert, trap, or exhibit undefined layout behavior
 
 ---
 
-## 6. VSS 1.1 Dialect Parsing, Modifier Engine & `@supports` Contract
+## 6. VSS Dialect Parsing, Modifier Engine & `@supports` Contract
 
 ### 6.1 Crane VSS Core vs. Native Dialect `ModifierParser` Boundary
 
-Per [VSS 1.1.0 §1.4](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md#14-responsibility-boundary-vss-engine-vs-native-dialect-renderer), clients MUST NOT re-implement outer VSS stylesheet parsing or cascading:
+Per [VSS §1.4](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md#14-responsibility-boundary-vss-engine-vs-native-dialect-renderer), clients MUST NOT re-implement outer VSS stylesheet parsing or cascading:
 
-| VSS 1.1 Stage | Owner | Notes |
+| VSS Stage | Owner | Notes |
 |---|---|---|
 | `<link rel="stylesheet">`, `<style>`, `@import` (max depth 8, cycle check), CORS, PWA caching, `Content-Type` dialect filtering | **Crane / `crane-mock` VSS Core** | Skips foreign `text/<other>+vss` sheets cleanly |
 | Comment stripping, `@layer`, `@media`, `@font-face`, `&` nesting desugaring, brace disambiguation | **Crane / `crane-mock` VSS Core** | Framework-agnostic |
@@ -922,7 +875,7 @@ Every client's native `ModifierParser` MUST satisfy the following engineering an
 
 3. **512-Entry Bounded LRU Cache + `modifierGeneration` Invalidation:**
    - Parsed modifier chains MUST be cached in a bounded LRU cache (RECOMMENDED capacity: **512 entries**) keyed by `(statementOrStyleString, modifierGeneration)`.
-   - Whenever a custom modifier is registered or unregistered (§7.2), `FyreElementRegistry` MUST atomically increment `modifierGeneration`, instantaneously invalidating stale cache entries without requiring lock-heavy cache sweeps.
+   - Whenever a custom modifier is registered (§7.2), `FyreElementRegistry` MUST increment `modifierGeneration`, so that no entry from before is used again.
    - Statements containing dynamic `attr(...)` expressions evaluated natively (when not already expanded by Crane VSS Core) MUST bypass the static LRU cache so attribute mutations take effect immediately.
 4. **Performance Target:** Cold parsing of a typical 4-modifier chain (e.g., `padding(16).background(#1e293b).cornerRadius(12).opacity(0.95)`) SHOULD complete in **< 50 µs** in Release builds, and LRU cache hits in **< 1 µs**.
 
@@ -973,7 +926,7 @@ Every client MUST allow host applications to register custom native UI views on 
 |---|---|---|
 | **`fyre-swiftui`** | Swift 6 | `registry.registerView("BadgeCard") { node, ctx in ... }` · `registry.registerThrowingView("Chart", descriptor: ...) { node, ctx in ... }` |
 | **`fyre-jetpack`** | Kotlin | `registry.registerElement("BadgeCard", descriptor, renderer)` · `registry.registerDescriptor(desc)` · `registry.registerThrowingPrep("Chart") { ... }` |
-| **`fyre-qt`** | C++20 / QML | `registry.registerView("BadgeCard", descriptor, builder)` · `registry.unregisterView("BadgeCard")` |
+| **`fyre-qt`** | C++20 / QML | `registry.registerView("BadgeCard", descriptor, builder)` |
 | **`fyre-ratatui`** | Rust | `engine.register_widget("BadgeCard", descriptor, builder)` · `engine.register_throwing_widget("Chart", descriptor, builder)` |
 | **`fyre-bubbletea`** | Go | `engine.RegisterElement("BadgeCard", descriptor, renderer)` |
 
@@ -991,13 +944,13 @@ Every client MUST allow applications to register custom native modifiers usable 
 |---|---|---|
 | **`fyre-swiftui`** | Swift 6 | `registry.registerViewModifier(MyMod.self)` · `registerTextModifier(...)` · `registerImageModifier(...)` · `registerShapeModifier(...)` |
 | **`fyre-jetpack`** | Kotlin | `registry.registerModifier("glowBorder") { call, node, chain -> ... }` |
-| **`fyre-qt`** | C++20 | `registry.registerModifier("acrylicBlur", handler)` · `registry.unregisterModifier("acrylicBlur")` |
+| **`fyre-qt`** | C++20 | `registry.registerModifier("acrylicBlur", handler)` |
 | **`fyre-ratatui`** | Rust | `engine.register_modifier("neonFrame", handler)` · `styleRegistry.register_context_modifier("sparkColor", &["Sparkline"], handler)` |
 | **`fyre-bubbletea`** | Go | `engine.RegisterModifier("neonFrame", allowedTags, handler)` |
 
 ### 7.3 Custom Stylesheets & Token Overlays
 
-Clients and servers compose styling through four standard VSS 1.1 layers (no proprietary `<Style url="..."/>` elements):
+Clients and servers compose styling through four standard VSS layers (no proprietary `<Style url="..."/>` elements):
 
 1. **External Dialect Stylesheets:** `<link rel="stylesheet" type="text/<dialect>+vss" href="/styles/app.vss"/>` fetched and PWA-cached by Crane.
 2. **Shared Dialect-Agnostic Token Sheets:** `<link rel="stylesheet" type="text/vss" href="/styles/tokens.vss"/>` or `@import url("/styles/tokens.vss") layer(tokens);` defining `--*` custom properties, `@media` breakpoints, and `@font-face` rules shared across all 5 clients verbatim.
@@ -1059,7 +1012,7 @@ Call :=                         // CRANE_EVENT_CALL
 ```
 
 ```c
-/* crane_mock.h (v0.4.0) */
+/* crane_mock.h */
 void crane_mock_host_respond_call(crane_mock_host_t *host, uint64_t call_id, crane_bytes_t response_wire);
 
 /* For tests and showcases: a page makes a call, and hears the answer. */
@@ -1088,7 +1041,7 @@ void crane_mock_host_set_call_hook(
 Native OS services (clipboard, file picker, share sheet, haptics, geolocation, motion sensors, local notifications) are exposed uniformly through a **Capability Registry** (`registerCapability`, `unregisterCapability`, `capability(for:)`). A page calls them as described in §7.4:
 
 ```c
-/* crane_mock.h (v0.4.0) */
+/* crane_mock.h */
 void crane_mock_host_register_capability_id(crane_mock_host_t *host, crane_bytes_t capability_id);
 void crane_mock_host_unregister_capability_id(crane_mock_host_t *host, crane_bytes_t capability_id);
 ```
@@ -1224,7 +1177,7 @@ Every `FyreTabSession` owns a `NavigationCoordinator` synchronized with Crane's 
 
 ### 9.3 4-Tier `<head>` Lifecycle Template Cascade & Per-Origin Disk Cache
 
-Per [VML 2.1.0 §5.4](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#54-four-tier-resolution-cascade), clients MUST strictly partition **BOTH Tier 1 (live in-memory `<head>`) AND Tier 2 (persisted disk cache)** by **canonical origin (`scheme://host[:port]`, normalizing default ports `80`/`443`)** so navigating across origins NEVER bleeds prior-origin lifecycle UI into a new origin, and MUST resolve lifecycle templates for `(kind: launch | connecting | disconnected | error, origin)` in strict priority order:
+Per [VML §5.4](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#54-four-tier-resolution-cascade), clients MUST strictly partition **BOTH Tier 1 (live in-memory `<head>`) AND Tier 2 (persisted disk cache)** by **canonical origin (`scheme://host[:port]`, normalizing default ports `80`/`443`)** so navigating across origins NEVER bleeds prior-origin lifecycle UI into a new origin, and MUST resolve lifecycle templates for `(kind: launch | connecting | disconnected | error, origin)` in strict priority order:
 
 1. **Tier 1 (`liveRemoteHead` — Strictly Per-Origin In-Memory Map):** The `templates` of the most recent `reset_document` whose `url` has the canonical `origin` (§4.2), in the current process session. No other message says whose templates they are. MUST be keyed by canonical origin (never a single tab-global unkeyed slot that leaks across origin transitions).
 2. **Tier 2 (`persistedRemoteHead` — Per-Origin Disk Cache):**
@@ -1404,10 +1357,10 @@ To avoid flooding logs at 60–120 fps when a malformed node re-renders repeated
 
 ### 11.3 DevTools, MCP Server & Debug-Only Inspection Overlays
 
-#### Wire Contract (`crane-mock` `v0.4.0` & Real Crane Alignment)
+#### Wire Contract (`crane-mock` & Real Crane Alignment)
 
 ```c
-/* crane_mock.h (v0.4.0) */
+/* crane_mock.h */
 #define CRANE_QUERY_DEVTOOLS_INFO 15u
 
 crane_mock_status crane_mock_host_start_devtools(
@@ -1466,7 +1419,7 @@ Every conformant Fyre client MUST ship an automated test suite covering all **11
 3. **Calls From a Page (Canonical JSON Schemas):** End-to-end tests exercising `crane_mock_host_emit_call` and `crane_mock_host_respond_call` through the host C ABI / JNI, verifying that a site that is not one of the app's own and a missing tap are refused, exact canonical dot-separated capability IDs (`fyre.clipboard`, `fyre.filePicker`, `fyre.share`, `fyre.haptics`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications`), exact §8.2 JSON schemas, rejection of forbidden `fyre.filePicker` `"list"` methods, rejection of `file://` URLs in `fyre.share`, zero hardcoded fake geolocation/motion readings, live OS/terminal I/O wiring, non-blocking execution off the UI thread, and unregistered capability/function error handling.
 4. **2,000-Depth Iterative Stack Safety, DAG Rejection & Repair:** Verify that a missing commit, a commit that cannot be decoded and one that names an unknown node each leave the tree as it was and lead to exactly one `requestResync`, and that the copy is accepted with any newer number (§4.4). Construct, wire-encode, wire-decode, apply (`ResetDocument`), snapshot, and teardown a **2,000-deep** chain without stack overflow; verify intra-subtree duplicate IDs and shared-reference binary DAGs are rejected cleanly (`FYRE-BRIDGE-001`) in O(N).
 5. **Adversarial VML, URL, Image & Modifier Fuzz Matrix:** Fuzz every registered modifier and `SafeAttributes` parser with `> 32 KiB` inputs, `> 128` chained modifiers, `> 64` nested parens, `> 1,024` AST nodes, `NaN`/`±Infinity`, inverted ranges, unbalanced quotes, forbidden two-way `$`-prefixed binding syntax, disallowed host-language tokens (`struct`, `func`, trailing `{}`), forbidden URLs (`file://`, `javascript:`, `vbscript:`, `intent://`, `data:text/html`, `//evil.example`, `..`/`%2e`, `\r\n\0`, unsanitized extensions, including `<Link>` click enforcement), and `> 4,096 × 4,096` pre-decode image decompression bombs — asserting **zero crashes**, zero unbounded allocation, and expected `FYRE-MOD-*` / `FYRE-ATTR-001` diagnostics.
-6. **VSS 1.1.0 Conformance:** External `text/<dialect>+vss` + `@import` `text/vss` + inline `<style>`, `@layer` precedence, `@media` live reactivity via `setClientProfile` (including `dynamic-type`, `theme`, `compositor`, `cols`, `rows`, and canonical `target` tokens), truthful `@supports` with real `crane_supports_probe_fn` signature probing (returning `false` for unimplemented/ghost modifiers), `&` nesting, `--*` inheritance & `var()` fallback, strictly one-way `attr()` (all 10 canonical types), `reset;`, VSS §11 context partitioning (`FYRE-MOD-003`), and interned `style_table` diffs.
+6. **VSS Conformance:** External `text/<dialect>+vss` + `@import` `text/vss` + inline `<style>`, `@layer` precedence, `@media` live reactivity via `setClientProfile` (including `dynamic-type`, `theme`, `compositor`, `cols`, `rows`, and canonical `target` tokens), truthful `@supports` with real `crane_supports_probe_fn` signature probing (returning `false` for unimplemented/ghost modifiers), `&` nesting, `--*` inheritance & `var()` fallback, strictly one-way `attr()` (all 9 types), `reset;`, VSS §11 context partitioning (`FYRE-MOD-003`), and interned `style_table` diffs.
 7. **4-Tier `<head>` Lifecycle & Canonical-Origin Isolation:** Verify Tier 1 → Tier 2 → Tier 3 → Tier 4 priority, **strict canonical-origin (`scheme://host[:port]`) partitioning for BOTH Tier 1 AND Tier 2** (verifying navigating `https://a.example` → `https://b.example` never bleeds prior-origin templates), **real VML/VSS rendering of Tiers 1–3 lifecycle templates** (never discarded for hardcoded fallback cards), SHA-256 async off-UI-thread disk persistence (`schemaVersion = 1`, `<= 128 KiB`, `<= 32` origins LRU), non-destructive merge when a page omits lifecycle templates, corrupt cache recovery (`FYRE-LIFECYCLE-001`), `overlay` vs `replace` preserving `FyreNodeStore`, `<Button action="retry|reload|back">`, `<Text context="...">`, and PWA offline-connected non-interference.
 8. **Navigation, Modals, Dialogs & Deep Links:** Stack push/replace/pop/popToRoot, `goHistory` clamping (`±1024`), distinct `sheet` vs `fullScreenCover`, 16-entry LRU frozen back-stack snapshots + `FYRE-EVT-002` suppression, FIFO `pendingDialogs` matched by `requestID`, own sites versus other websites for every row of the table in §9.1, deep-link path-traversal/scheme rejection, and 64 KiB `FyreRestorableSessionState` round-trip.
 9. **16-Route Zero-Diagnostic Showcase Sweep & 10k-Row Virtualization:** Programmatically boot the full showcase controller, navigate through all 16 routes (except intentional resiliency triggers on `/resiliency`), render real frames across every route, assert **0 unexpected `FYRE-*` warnings or errors** and non-empty rendered native trees with valid `GeometrySnapshot` frames, and verify 10,000-row virtualized `<List>`/`<Table>` rendering on desktop/mobile/TUI instantiates only visible rows + overscan.
@@ -1488,15 +1441,15 @@ Every conformant Fyre client MUST ship an automated test suite covering all **11
 
 ### 12.2 16-Route Showcase Standard, Tooling, Starter App & Branding
 
-Every conformant Fyre client ships a **16-route interactive showcase** driven end-to-end by `crane-mock` `v0.4.0` (NEVER hardcoded mock views bypassing VML/VSS), paired with developer scripts and a minimal starter app:
+Every conformant Fyre client ships a **16-route interactive showcase** driven end-to-end by `crane-mock` (NEVER hardcoded mock views bypassing VML/VSS), paired with developer scripts and a minimal starter app:
 
 #### Canonical 16-Route Showcase Matrix
 
 | # | Canonical Route Path | Screen | Required End-to-End Demonstrations |
 |---|---|---|---|
-| 01 | `/counter` | **Counter & Overview** | Live interactive counter via `RenderOp` diffs, dialect & `crane-mock` `v0.4.0` version badge, quick architecture overview |
+| 01 | `/counter` | **Counter & Overview** | Live interactive counter via `RenderOp` diffs, dialect & `crane-mock` version badge, quick architecture overview |
 | 02 | `/device-native` *(Desktop: `/desktop-native`; TUI: `/terminal-native`)* | **Device-Native (`Accept`)** | Dynamic negotiated route inspecting live RFC 9110 `Accept: text/<dialect>+vml; ...`; renders tailored device/form-factor/theme presets live |
-| 03 | `/vss` | **View Style Sheets (VSS 1.1)** | External `text/<dialect>+vss` + `@import /styles/tokens.vss` (`text/vss`) + inline `<style>`: `@layer`, `@media`, `@supports`, `&` nesting, `var()`, one-way `attr()`, `reset;`, live incremental style diffs |
+| 03 | `/vss` | **View Style Sheets (VSS)** | External `text/<dialect>+vss` + `@import /styles/tokens.vss` (`text/vss`) + inline `<style>`: `@layer`, `@media`, `@supports`, `&` nesting, `var()`, one-way `attr()`, `reset;`, live incremental style diffs |
 | 04 | `/typography` | **Typography & Fonts** | Text hierarchy, weights, truncation, rich inline spans/Markdown, remote `@font-face`/`<FontFace>` loading (or terminal styles on TUI) |
 | 05 | `/buttons` *(or `/controls`)* | **Buttons, Menus & Actions** | Button styles/roles, menus, context actions, activation events, disabled/hover states |
 | 06 | `/forms` | **Forms & Controls** | Strictly unidirectional `TextField`/`TextInput`, `SecureField`, `Toggle`/`Switch`, `Checkbox`, `Slider`, `Stepper`, `Picker`, `DatePicker`/`ColorPicker` syncing via `EditControl` (`edit_revision` / `acknowledged_edit_revision`; NEVER `navigate()` / `ResetDocument`, NEVER two-way client-side binding) |

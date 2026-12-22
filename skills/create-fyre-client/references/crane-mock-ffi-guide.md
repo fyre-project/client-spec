@@ -1,6 +1,6 @@
-# Linking `fyre-project/crane-mock` (`v0.4.0`) & `FYRE_WIRE_V2` Codec Guide
+# Linking `fyre-project/crane-mock` & `FYRE_WIRE_V2` Codec Guide
 
-All Fyre clients share one compiled Zig 0.16.0 mock Crane engine: **`https://github.com/fyre-project/crane-mock`** (`v0.4.0`, aligned with **[`SPEC.md` v2.0.0](https://github.com/fyre-project/client-spec/blob/main/SPEC.md)** §3–§4 & §8 and **[`crana-casa/crane`](https://github.com/crana-casa/crane)**).
+All Fyre clients share one compiled Zig 0.16.0 mock Crane engine: **`https://github.com/fyre-project/crane-mock`** (aligned with **[`SPEC.md`](https://github.com/fyre-project/client-spec/blob/main/SPEC.md)** §3–§4 & §8 and **[`crana-casa/crane`](https://github.com/crana-casa/crane)**).
 
 > **Shared Layer-1 Bridges & TCK:** Rust clients SHOULD depend on **`fyre-bridge-rs`** and C/C++ clients SHOULD depend on **`fyre-bridge-cpp`** rather than re-implementing `FYRE_WIRE_V2` codecs and FFI trampolines from scratch. All bridges validate against **`fyre-tck`** golden binary vectors.
 
@@ -19,7 +19,7 @@ Always ship a `scripts/sync-crane-mock.sh` script copying the platform asset fro
 
 ---
 
-## 2. C ABI & JNI Surface (`include/crane_mock.h` — `v0.4.0`)
+## 2. C ABI & JNI Surface (`include/crane_mock.h`)
 
 Key invariants:
 - **Thread-safe, non-reentrant locking:** Every `crane_mock_host_*` and `crane_geometry_*` call is thread-safe. Embedder callbacks (`on_event`, `dynamic_route_fn`, `probe_fn`, `input_hook`, `dialog_hook`, `call_hook`, `profile_hook`, `destroy_ctx`) are ALWAYS invoked **after** internal locks are released, in strict FIFO order.
@@ -39,7 +39,7 @@ Key invariants:
 
 ---
 
-## 3. `FYRE_WIRE_V2` Binary Wire Specification (`crane-mock` `v0.4.0`)
+## 3. `FYRE_WIRE_V2` Binary Wire Specification (`crane-mock`)
 
 All integers and IEEE-754 floats are **little-endian**. Zero external serialization dependencies. Magic `u32` **`0x46595202`** has exact on-wire little-endian byte sequence **`02 52 59 46`**.
 

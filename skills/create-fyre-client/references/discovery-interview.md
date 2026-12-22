@@ -1,4 +1,4 @@
-# Discovery Interview Question Bank (`create-fyre-client` · `SPEC.md` v2.0.0)
+# Discovery Interview Question Bank (`create-fyre-client` · `SPEC.md`)
 
 Ask these in **short, focused batches** (1–3 questions per turn, never all at once). Recommend smart defaults where the framework makes the answer obvious.
 
@@ -39,7 +39,7 @@ Ask these in **short, focused batches** (1–3 questions per turn, never all at 
 
 7. **Native Modifier Syntax, Reconciliation & Unidirectional Sync (`SPEC.md` §4.4, §6 & §7.4):**
    - What modifier syntax feels most idiomatic to developers of this UI framework? (method-chain `.padding(16).cornerRadius(12)` vs semicolon statements `padding(16); cornerRadius(12);`, named vs positional arguments).
-   - Does the toolkit require VSS 1.1 §11 post-processing (separating text/image/shape/container modifiers from generic layout modifiers)?
+   - Does the toolkit require VSS §11 post-processing (separating text/image/shape/container modifiers from generic layout modifiers)?
    - Confirm how the toolkit enforces **strictly unidirectional data flow** (one-way downward `RenderCommit` & `attr(...)` reads, upward standard DOM events only — zero two-way client-side binding), in-place `FyreNodeID`-keyed reconciliation (zero full-tree teardown on incremental commits/hover/focus), `FyreTextDraftState` `edit_revision` / UTF-16 cursor / IME preservation, and durable unidirectional downward property sync (e.g., QML `Binding` / `onIncomingChanged`).
 8. **Capabilities, Privacy Isolation & Media (`SPEC.md` §8 & §10):**
    - Confirm built-in privacy-safe capabilities (`fyre.clipboard`, `fyre.filePicker` `pick`-only, `fyre.share` `http`/`https`-only, `fyre.haptics`) vs. **separate Layer-3 opt-in privacy modules** (`fyre-location`, `fyre-motion`, `fyre-notifications`) adhering to the locked §8.2 JSON schemas so core binaries pass the Build-Time Privacy Isolation Audit Gate (`SPEC.md` §8.4).
@@ -51,4 +51,4 @@ Ask these in **short, focused batches** (1–3 questions per turn, never all at 
 
 ## Blueprint Sign-Off
 
-Before writing code, summarize the answers into a concise 1-screen **Client Blueprint** (dialect, Conformance Class, language, canonical target tokens & explicit skips, `Accept` params, modifier syntax & VSS 1.1 §11 rules, strictly unidirectional data flow, incremental reconciliation & durable downward sync strategy, desktop/HiDPI craft plan, `crane-mock` `v0.4.0` / shared bridge & FFI safety strategy, Layer-3 opt-in capability modules & locked §8.2 schemas, 16 showcase routes, starter app, 11-category `fyre-tck` multi-frame conformance plan, and release/DevTools hardening gates) and confirm with the user.
+Before writing code, summarize the answers into a concise 1-screen **Client Blueprint** (dialect, Conformance Class, language, canonical target tokens & explicit skips, `Accept` params, modifier syntax & VSS §11 rules, strictly unidirectional data flow, incremental reconciliation & durable downward sync strategy, desktop/HiDPI craft plan, `crane-mock` / shared bridge & FFI safety strategy, Layer-3 opt-in capability modules & locked §8.2 schemas, 16 showcase routes, starter app, 11-category `fyre-tck` multi-frame conformance plan, and release/DevTools hardening gates) and confirm with the user.
