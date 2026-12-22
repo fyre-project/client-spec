@@ -1100,6 +1100,7 @@ Per [VML 2.1.0 §5.4](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md
    - `<Button action="retry">` — Retries the last failed navigation URL (or reloads/re-opens tab).
    - `<Button action="reload">` — Reloads the active tab session.
    - `<Button action="back">` — Dismisses an uncommitted failure cover over an intact `<body>`, or traverses history backward if no `<body>` is rendered.
+   - The elements of a lifecycle template are not elements of the live document. A client MUST NOT send their node IDs to the engine. It drops every other input from such a screen, in-app links included, and emits `FYRE-EVT-002`.
    - `<Text context="errorMessage | statusCode | failedURL">fallback</Text>` — Substitutes the live runtime error string, HTTP status code, or failed URL when non-null; otherwise renders the element's static child text.
 4. **PWA `autoReloadOnReconnect` Policy:**
    - When `FyreReachabilityMonitor` transitions from offline to online:
@@ -1220,7 +1221,7 @@ Every conformant Fyre client MUST emit structured diagnostics (`FyreDiagnosticEv
 | **`FYRE-VIEW-001`** | `error` | `view` | Custom or built-in view builder threw an exception or panicked | Catch at node boundary and substitute isolated empty/placeholder view; keep siblings intact |
 | **`FYRE-VIEW-002`** | `warning` | `view` | Toolkit structural constraint exceeded (e.g., `>10` `<TableColumn>`s, `<TableRow>` with 0 columns, invalid inline `<Text>` child, excessive `<Text>` nesting) | Truncate/flatten/fallback gracefully without crashing |
 | **`FYRE-EVT-001`** | `warning` | `event` | `CustomEvent` `detail_json` payload failed UTF-8 JSON validation (e.g., non-finite float or malformed JSON) | Drop malformed event cleanly; never emit corrupt JSON across wire |
-| **`FYRE-EVT-002`** | `info` / `warning` | `event` | Interactive input event suppressed because node is disabled, stale/unmounted, or rendered inside a frozen navigation snapshot (`isFrozenSnapshot == true`) | Drop event cleanly without forwarding to engine host |
+| **`FYRE-EVT-002`** | `info` / `warning` | `event` | Interactive input event suppressed because node is disabled, stale/unmounted, or rendered inside a frozen navigation snapshot (`isFrozenSnapshot == true`) or a lifecycle template | Drop event cleanly without forwarding to engine host |
 | **`FYRE-BRIDGE-001`** | `error` | `bridge` | `RenderCommit` sequence `== 0`, sequence gap/out-of-order commit, malformed `FYRE_WIRE_V1` frame (bad magic, invalid UTF-8, trailing bytes, `>500,000` aggregate nodes, invalid tag), duplicate `NodeID`/DAG cycle, or out-of-bounds `style_table` index | Reject corrupt commit/op and automatically call `host.requestResync(tabID)` |
 | **`FYRE-ENV-001`** | `warning` | `environment` | View or `ViewReference` rendered outside an active `FyreTabSession` / `FyreRenderContext` environment | No-op detached interaction safely without trapping |
 | **`FYRE-NAV-001`** | `warning` | `navigation` | Navigation destination or modal sheet failed to mount within watchdog timeout | Log actionable layout/presenter collision hint; keep session responsive |
