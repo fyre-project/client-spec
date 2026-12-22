@@ -553,7 +553,7 @@ Every message between a client and an engine is one of the records below. All of
 #### Mandatory Wire Decoder Safety, UTF-8, Budget & Exact-Consumption Rules
 Every `FYRE_WIRE_V2` decoder in every language (Zig, Swift, Kotlin, C++, Rust, Go, C#, Dart) MUST enforce all four invariants:
 
-1. **Pre-Allocation Bounds Check:** Before allocating ANY slice, array, vector, string, or byte buffer for `child_count`, `op_count`, `element_count`, `str_list` count, `kv_list` count, `str` length, or `bytes` length, the decoder MUST verify that the declared length/minimum encoded byte requirement does not exceed **remaining input bytes** (`remaining >= required_min_bytes`) and does not exceed `MAX_LIST_ITEMS = 500,000` / `MAX_STRING_BYTES = 32 MiB`.
+1. **Pre-Allocation Bounds Check:** Before allocating ANY slice, array, vector, string, or byte buffer for `child_count`, `op_count`, `template_count`, `element_count`, `str_list` count, `kv_list` count, `str` length, or `bytes` length, the decoder MUST verify that the declared length/minimum encoded byte requirement does not exceed **remaining input bytes** (`remaining >= required_min_bytes`) and does not exceed `MAX_LIST_ITEMS = 500,000` / `MAX_STRING_BYTES = 32 MiB`.
 2. **Commit-Wide Aggregate Node Allocation Budget:** Decoders MUST track a **single commit-wide node counter across ALL subtrees** decoded within a `RenderCommit` (across `ResetDocument` with its lifecycle templates and all `InsertSubtree` operations combined) and reject any commit whose aggregate node count exceeds **`MAX_TREE_NODES = 500,000`** (`CRANE_MOCK_ERR_PARSE_FAILED` / `FYRE-BRIDGE-001`).
 3. **Strict UTF-8 Validation (`str` vs. `bytes`):** Every `str` field (`u32 len` + `len` bytes) MUST undergo strict UTF-8 validation during decode across every language; invalid UTF-8 sequences MUST fail decoding with `CRANE_MOCK_ERR_PARSE_FAILED` / `FYRE-BRIDGE-001` (never silently substituting `U+FFFD` or leaking invalid UTF-8). Raw binary payloads (such as SFNT font files) MUST use `bytes` (`u32 len` + raw bytes) or `opt_bytes` (`u8 present` + optional `u32 len` + raw bytes).
 4. **Fixed-Layout & Exact-Consumption Validation:** Records have fixed field layouts and decoders MUST verify exact consumption (`offset == input.len`) with zero unconsumed trailing bytes. An engine and its client ship together, so a record never has to be read by an older client. Any change to a record needs a new wire version (§12.3).
@@ -642,7 +642,7 @@ If `animation` is present, the client applies the whole commit inside that anima
 | `11` | `set_resolved_styles` | `u64 node_id`, `opt_str_list statements` | Replace node's resolved VSS modifier statement list (`null` clears to fallback inline `style`) |
 | `12` | `set_interned_styles` | `u64 node_id`, `u32 count`, `u32[count] indices` | Resolve each index against `RenderCommit.style_table[idx]` and set `resolvedStyleStatements` |
 
-A commit is applied as a whole or not at all. If an operation names a node that the client does not have, a parent that cannot hold it, or an index outside of `style_table`, the client MUST leave its tree as it was, emit `FYRE-BRIDGE-001`, and ask for a fresh copy (§4.4). It does the same with a commit that it cannot decode.
+A commit is applied as a whole or not at all. If an operation names a node that the client does not have, a parent that cannot hold it, a previous sibling that is not a child of that parent, or an index outside of `style_table`, the client MUST leave its tree as it was, emit `FYRE-BRIDGE-001`, and ask for a fresh copy (§4.4). It does the same with a commit that it cannot decode.
 
 #### All 7 Normative `FyreInputEvent` Payloads (`tag: u8`, `0..6` ONLY)
 
@@ -771,7 +771,7 @@ CallResponse :=               // respond_call (§7.4)
 
 1. **Commit Sequencing & Repair:**
    - `commit.sequence == 0` MUST be rejected as invalid (`FYRE-BRIDGE-001`).
-   - A commit that starts with `reset_document` is a full copy of the page. The client MUST accept it with any number that is newer than the last applied one, and goes on counting from there. The first commit of a tab is such a copy.
+   - A commit that starts with `reset_document` is a full copy of the page. The client MUST accept it with any number that is newer than the last applied one, and goes on counting from there. A number is newer if it is greater, or if it is `1` and the last applied one is `UInt64.max`. The first commit of a tab is such a copy.
    - Every other commit MUST have the next number: `(lastAppliedSequence == UInt64.max) ? 1 : (lastAppliedSequence + 1)`.
    - A commit with a number that has already been applied is ignored.
    - If a number is missing, or a commit cannot be decoded or applied (§4.2), the client MUST emit `FYRE-BRIDGE-001`, keep its tree, and call `host.requestResync(tabID)` once. The engine answers with a full copy. Until it arrives, the client drops every other commit of the tab without another request. After 5 seconds without a copy, it asks again.
@@ -804,7 +804,7 @@ CallResponse :=               // respond_call (§7.4)
    - Clients MUST expose `handleMemoryPressure(level)` (`0 = warning`, `1 = critical`) forwarding `notifyMemoryPressure(level)` to the host AND trimming client-side caches (`ModifierParser` LRU, `FyreImageLoader` decoded cache, `NavigationCoordinator` frozen snapshots, and `FyreNodeStore.shrinkIfNeeded()`).
    - Clients MUST expose `flushStorage()` (wired to app backgrounding / termination hooks) calling `host.flushStorage()` and flushing pending Tier-2 `<head>` lifecycle cache writes.
 9. **Multi-Window Coordination (`FyreWindowCoordinator`):**
-   - On multi-window conformance classes (desktop, tablet, spatial), `FyreWindowCoordinator` tracks open secondary scenes/windows spawned via `window.open` / `CRANE_EVENT_WINDOW_OPEN`. On single-window targets (TV, wearable, TUI), window-open requests MUST degrade gracefully to in-place navigation or host delegate callback.
+   - On multi-window conformance classes (desktop, tablet, spatial), `FyreWindowCoordinator` tracks open secondary scenes/windows spawned via `window.open` (`CRANE_EVENT_OPEN_URL` with `target = 1`). On single-window targets (TV, wearable, TUI), window-open requests MUST degrade gracefully to in-place navigation or host delegate callback.
 10. **Deep-Link Sanitization (`FyreDeepLinkConfiguration` & `FyreDeepLinkRouter`):**
     - Incoming Universal Links, App Links, and custom URL schemes MUST pass through `FyreDeepLinkConfiguration.resolve(url)`:
       - Always reject `javascript:`, `vbscript:`, `data:`, null bytes (`\0`, `%00`), ASCII control bytes (`< 0x20`, `0x7F`), backslashes (`\`, `%5c`), and dot-segment path traversal (`.`, `..`).
@@ -1021,13 +1021,14 @@ await document.querySelector("PlayerView").pause();        // A method of a cust
 
 - **`fyre.call(name, argument)`** calls the native function that the app has registered under `name`.
 - **`fyre.<name>.<method>(argument)`** calls a method of the capability `fyre.<name>`. For any other capability ID, `fyre.capability(id)` returns an object with the same methods, or `undefined` if nobody has registered it.
-- `argument` and the result are JSON values. The promise is rejected with a `DOMException`:
+- `argument` is a JSON value. The result is a JSON value or an `ArrayBuffer`. The promise is rejected with a `DOMException`:
 
 | Name | Reason |
 |---|---|
 | `NotFoundError` | Nothing is registered under this name, or the capability has no such method |
 | `NotAllowedError` | The page may not make this call (see below), or the user or the system has refused |
 | `DataError` | The argument is not what the call expects |
+| `NotReadableError` | The device has no such hardware, or it gives no value right now |
 | `OperationError` | The native code failed |
 
 On the wire, a call is an event, and its answer is a request of the client, like a dialog (§9.2):
@@ -1042,7 +1043,7 @@ Call :=                         // CRANE_EVENT_CALL
   bool  has_user_activation     // The user has just tapped or pressed a key
   str   target                  // Name of the native function, or ID of the capability
   str   method                  // Method of the capability; empty for a native function
-  str   argument_json
+  str   argument_json           // null if the page passes nothing; a capability reads that as {}
 ```
 
 ```c
@@ -1110,7 +1111,7 @@ These capabilities require zero static App Store / Play Store privacy usage-desc
 |---|---|---|
 | **`fyre.clipboard`** | `read({})` → `{"text": string\|null}`<br>`write({"text": string})` → `{"ok": true}` | `UIPasteboard` / `NSPasteboard` / `ClipboardManager` / `QClipboard` / GTK `Clipboard` / OSC 52 terminal clipboard |
 | **`fyre.filePicker`** | `pick({"accept"?: string[], "multiple"?: bool})` → `{"files": [{"name": string, "uri": string, "mimeType"?: string, "size"?: number}], "cancelled": bool}` | User-initiated picker ONLY (`UIDocumentPickerViewController`, `NSOpenPanel`, `OpenDocument`, `QFileDialog`, XDG portal, interactive TUI file selector). **Arbitrary directory `"list"` methods are STRICTLY FORBIDDEN!** |
-| **`fyre.share`** | `share({"title"?: string, "text"?: string, "url"?: string})` → `{"shared": bool, "cancelled"?: bool}` | System share sheet (`UIActivityViewController`, `NSSharingServicePicker`, Android `Intent.ACTION_SEND`, XDG portal). When `url` is provided, it **MUST pass a strict `http`/`https` allowlist; `file://` (and `javascript:`/`intent://`) is STRICTLY FORBIDDEN** (`FYRE-ATTR-001`). |
+| **`fyre.share`** | `share({"title"?: string, "text"?: string, "url"?: string})` → `{"shared": bool, "cancelled"?: bool}` | System share sheet (`UIActivityViewController`, `NSSharingServicePicker`, Android `Intent.ACTION_SEND`, XDG portal). When `url` is provided, it **MUST pass a strict `http`/`https` allowlist; `file://` (and `javascript:`/`intent://`) is STRICTLY FORBIDDEN** (`FYRE-ATTR-001`, answered with `DataError`). |
 | **`fyre.haptics`** | `trigger({"style": "light"\|"medium"\|"heavy"\|"selection"\|"success"\|"warning"\|"error"})` → `{"ok": true}` | `UIImpactFeedbackGenerator` / `UINotificationFeedbackGenerator` / `NSHapticFeedbackManager` / `HapticFeedback` / terminal visual/BEL feedback |
 
 #### Tier B — Mandatory Privacy-Isolated Opt-In Modules (MUST Ship in Layer 3 Separate Targets)
@@ -1118,8 +1119,8 @@ Core runtime targets (`FyreSwiftUI`, `fyre-jetpack`, `fyre-qt`, `fyre-gtk`, `fyr
 
 | Canonical ID | Opt-In Module Name | Normative Method & JSON Schema | Security, Anti-Stub & Isolation Rules |
 |---|---|---|---|
-| **`fyre.geolocation`** | `FyreLocation` / `:fyre-location` / `fyre-location` | `getCurrentPosition({"enableHighAccuracy"?: bool, "timeoutMs"?: number})` → `{"latitude": number, "longitude": number, "accuracy": number, "timestamp": number}` *(or `{"error": "permission_denied"\|"unavailable"}`)* | Isolates `CoreLocation`, Android `ACCESS_*_LOCATION`, `Qt6::Positioning`, GeoClue. **Hardcoded fake coordinates are STRICTLY FORBIDDEN** — return `{"error": "unavailable"}` or `{"error": "permission_denied"}` when hardware/permission is absent! |
-| **`fyre.motion`** | `FyreMotion` / `:fyre-motion` / `fyre-motion` | `requestCurrentMotion({})` → `{"acceleration": {"x": number, "y": number, "z": number}, "rotationRate": {"alpha": number, "beta": number, "gamma": number}, "timestamp": number}` *(or `{"error": "unavailable"}`)* | Isolates `CoreMotion`, Android `SensorManager` / `BODY_SENSORS`, `Qt6::Sensors`. **Finite numbers ONLY** (never `NaN`/`±Inf`); **hardcoded fake sensor readings are STRICTLY FORBIDDEN**! |
+| **`fyre.geolocation`** | `FyreLocation` / `:fyre-location` / `fyre-location` | `getCurrentPosition({"enableHighAccuracy"?: bool, "timeoutMs"?: number})` → `{"latitude": number, "longitude": number, "accuracy": number, "timestamp": number}` *(rejected with `NotAllowedError` without the permission, and with `NotReadableError` if there is no position)* | Isolates `CoreLocation`, Android `ACCESS_*_LOCATION`, `Qt6::Positioning`, GeoClue. **Hardcoded fake coordinates are STRICTLY FORBIDDEN** — reject the call when hardware or permission is absent! |
+| **`fyre.motion`** | `FyreMotion` / `:fyre-motion` / `fyre-motion` | `requestCurrentMotion({})` → `{"acceleration": {"x": number, "y": number, "z": number}, "rotationRate": {"alpha": number, "beta": number, "gamma": number}, "timestamp": number}` *(rejected with `NotReadableError` if there is no sensor)* | Isolates `CoreMotion`, Android `SensorManager` / `BODY_SENSORS`, `Qt6::Sensors`. **Finite numbers ONLY** (never `NaN`/`±Inf`); **hardcoded fake sensor readings are STRICTLY FORBIDDEN**! |
 | **`fyre.notifications`** | `FyreNotifications` / `:fyre-notifications` / `fyre-notifications` | `requestPermission({})` → `{"status": "granted"\|"denied"\|"undetermined"}`<br>`post({"id"?: string, "title": string, "body"?: string})` → `{"delivered": bool, "id"?: string}` | Isolates `UserNotifications`, Android `POST_NOTIFICATIONS`, DBus `org.freedesktop.Notifications`. *(TUI OSC 9 / OSC 99 terminal notifications require zero OS permissions and MAY ship in Layer 2.)* |
 
 > **Normative Canonical Capability ID Rule:** ALL Fyre clients — GUI, Spatial, TV, Wearable, Embedded, and TUI alike — MUST register and publish the exact canonical dot-separated IDs (`fyre.clipboard`, `fyre.filePicker`, `fyre.share`, `fyre.haptics`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications`) in `DialectManifest.capability_ids` and `registerCapabilityID`. Drifted IDs such as `file_picker` or `file-picker` MUST NOT be registered or advertised.
