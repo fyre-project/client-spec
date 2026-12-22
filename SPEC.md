@@ -205,15 +205,15 @@ The other clients wait. They follow this spec as it was in [version 1.2.0](https
 
 Every Fyre client MUST normalize under **one single lowercase `<dialect>` token** matching `^[a-z][a-z0-9-]*$`. Clients MUST NOT mix ecosystem names and view-toolkit names (for example, Android uses `jetpack` uniformly across every artifact and never mixes `jetpack` with `compose`).
 
-| Artifact | Canonical Form | Valid Example (`winui`) |
+| Artifact | Canonical Form | Valid Example (`winui3`) |
 |---|---|---|
-| Repository & Core Package | `fyre-<dialect>` | `fyre-winui` |
-| VML Media Type (RFC 6838 / 6839) | `text/<dialect>+vml` | `text/winui+vml` |
-| Legacy VML Alias (MUST accept on parse) | `application/<dialect>+vml` | `application/winui+vml` |
-| VML Doctype Preamble | `<!doctype <dialect>+vml>` | `<!doctype winui+vml>` |
-| Dialect VSS Media Type | `text/<dialect>+vss` | `text/winui+vss` |
+| Repository & Core Package | `fyre-<dialect>` | `fyre-winui3` |
+| VML Media Type (RFC 6838 / 6839) | `text/<dialect>+vml` | `text/winui3+vml` |
+| Legacy VML Alias (MUST accept on parse) | `application/<dialect>+vml` | `application/winui3+vml` |
+| VML Doctype Preamble | `<!doctype <dialect>+vml>` | `<!doctype winui3+vml>` |
+| Dialect VSS Media Type | `text/<dialect>+vss` | `text/winui3+vss` |
 | Shared Dialect-Agnostic Token Sheet | `text/vss` | `text/vss` |
-| `DialectManifest.dialect` / Capability ID | `"<dialect>"` | `"winui"` |
+| `DialectManifest.dialect` / Capability ID | `"<dialect>"` | `"winui3"` |
 
 When parsing incoming `Accept` or `Content-Type` headers, both Crane and client bridges MUST treat `application/<dialect>+vml` as an alias for `text/<dialect>+vml` (VML §4.1), while ALWAYS emitting `text/<dialect>+vml` in outbound requests.
 
