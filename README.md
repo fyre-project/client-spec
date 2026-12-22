@@ -32,7 +32,7 @@ Once installed, ask your agent to create a new Fyre client (e.g., *"Create a Fyr
 
 ## The Clients
 
-[`fyre-swiftui`](https://github.com/fyre-project/fyre-swiftui) is the lead client: new features work there first. [`clients.json`](./clients.json) says which version of the spec and of `crane-mock` each client follows.
+Only [`fyre-swiftui`](https://github.com/fyre-project/fyre-swiftui) is being developed for now, together with this spec and `crane-mock`. The other clients wait, and follow the spec as it was in [version 1.2.0](https://github.com/fyre-project/client-spec/blob/v1.2.0/SPEC.md).
 
 | Client | Language | Dialect | Conformance Classes & Targets | Bridge Binding (`crane-mock`) | Opt-In Privacy Modules |
 | --- | --- | --- | --- | --- | --- |

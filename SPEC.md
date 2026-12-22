@@ -3,7 +3,7 @@
 **Version:** 2.0.0  
 **Status:** Living Normative Specification (supersedes `SPEC.md` v1.2.0)  
 **Media Types:** `text/<dialect>+vml` · `text/<dialect>+vss` · `text/vss`  
-**Wire Protocol:** `FYRE_WIRE_V2` (`0x46595202`, on-wire little-endian bytes `02 52 59 46`) · `crane-mock` C ABI `v0.4.0`  
+**Wire Protocol:** `FYRE_WIRE_V2` (`0x46595202`, on-wire little-endian bytes `02 52 59 46`) · `crane-mock` C ABI  
 **Companion Specifications:** [View Markup Language (VML) 2.2.0](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md) · [View Style Sheets (VSS) 1.2.0](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md) · [Crane Mock C ABI (`crane_mock.h`)](https://github.com/fyre-project/crane-mock/blob/main/include/crane_mock.h) · [Crane Platform Protocol](https://github.com/crana-casa/crane)
 
 ---
@@ -21,7 +21,7 @@ Whereas [VML](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md) define
 
 ### Document Status & Conformance Keywords
 
-This document is a **Living Specification** evolved alongside Fyre reference clients and Crane (see [§12.3 Living Specification Evolution Governance](#123-living-specification-evolution-governance)).
+This document is a **Living Specification** evolved alongside Fyre reference clients and Crane (see [§12.3 How This Spec Changes](#123-how-this-spec-changes)).
 
 The key words `MUST`, `MUST NOT`, `REQUIRED`, `SHALL`, `SHALL NOT`, `SHOULD`, `SHOULD NOT`, `RECOMMENDED`, `NOT RECOMMENDED`, `MAY`, and `OPTIONAL` in this document are to be interpreted as described in [RFC 2119](https://datatracker.ietf.org/doc/html/rfc2119) and [RFC 8174](https://datatracker.ietf.org/doc/html/rfc8174).
 
@@ -90,7 +90,7 @@ The key words `MUST`, `MUST NOT`, `REQUIRED`, `SHALL`, `SHALL NOT`, `SHOULD`, `S
 12. [Conformance Test Suite, Showcase Standard & Evolution Governance](#12-conformance-test-suite-showcase-standard--evolution-governance)
     - [12.1 Mandatory Conformance Test Categories](#121-mandatory-conformance-test-categories)
     - [12.2 16-Route Showcase Standard, Tooling, Starter App & Branding](#122-16-route-showcase-standard-tooling-starter-app--branding)
-    - [12.3 Living Specification Evolution Governance](#123-living-specification-evolution-governance)
+    - [12.3 How This Spec Changes](#123-how-this-spec-changes)
 
 ---
 
@@ -178,9 +178,9 @@ Because Fyre spans every native UI ecosystem from spatial headsets to headless S
 
 ### 1.4 The Clients
 
-`fyre-swiftui` is the **lead client**. A new feature works there first (§12.3). Where this spec leaves a question open, what `fyre-swiftui` does is the answer until the spec has a rule. Report every such gap, so that it gets one.
+Only `fyre-swiftui` is being developed for now, together with this spec and `crane-mock` (§12.3). It shows what is possible. Where this spec leaves a question open, what `fyre-swiftui` does is the answer until the spec has a rule. Report every such gap, so that it gets one.
 
-[`clients.json`](./clients.json) says which version of this spec and of `crane-mock` each client follows. A client with an older version there does not have the newer features yet. Each client changes its entry when it moves to a new version.
+The other clients wait. They follow this spec as it was in [version 1.2.0](https://github.com/fyre-project/client-spec/blob/v1.2.0/SPEC.md).
 
 | Client | Language / Toolkit | Dialect | Conformance Classes | Bridge Binding | Opt-In Privacy Modules |
 |---|---|---|---|---|---|
@@ -514,7 +514,7 @@ Every `FYRE_WIRE_V2` decoder in every language (Zig, Swift, Kotlin, C++, Rust, G
 1. **Pre-Allocation Bounds Check:** Before allocating ANY slice, array, vector, string, or byte buffer for `child_count`, `op_count`, `template_count`, `element_count`, `str_list` count, `kv_list` count, `str` length, or `bytes` length, the decoder MUST verify that the declared length/minimum encoded byte requirement does not exceed **remaining input bytes** (`remaining >= required_min_bytes`) and does not exceed `MAX_LIST_ITEMS = 500,000` / `MAX_STRING_BYTES = 32 MiB`.
 2. **Commit-Wide Aggregate Node Allocation Budget:** Decoders MUST track a **single commit-wide node counter across ALL subtrees** decoded within a `RenderCommit` (across `ResetDocument` with its lifecycle templates and all `InsertSubtree` operations combined) and reject any commit whose aggregate node count exceeds **`MAX_TREE_NODES = 500,000`** (`CRANE_MOCK_ERR_PARSE_FAILED` / `FYRE-BRIDGE-001`).
 3. **Strict UTF-8 Validation (`str` vs. `bytes`):** Every `str` field (`u32 len` + `len` bytes) MUST undergo strict UTF-8 validation during decode across every language; invalid UTF-8 sequences MUST fail decoding with `CRANE_MOCK_ERR_PARSE_FAILED` / `FYRE-BRIDGE-001` (never silently substituting `U+FFFD` or leaking invalid UTF-8). Raw binary payloads (such as SFNT font files) MUST use `bytes` (`u32 len` + raw bytes) or `opt_bytes` (`u8 present` + optional `u32 len` + raw bytes).
-4. **Fixed-Layout & Exact-Consumption Validation:** Records have fixed field layouts and decoders MUST verify exact consumption (`offset == input.len`) with zero unconsumed trailing bytes. An engine and its client ship together, so a record never has to be read by an older client. Any change to a record needs a new wire version (§12.3).
+4. **Fixed-Layout & Exact-Consumption Validation:** Records have fixed field layouts and decoders MUST verify exact consumption (`offset == input.len`) with zero unconsumed trailing bytes. An engine and its client ship together, so a record never has to be read by an older client, and can change at any time (§12.3).
 
 #### Primitives
 
@@ -1526,19 +1526,12 @@ Every conformant Fyre client ships a **16-route interactive showcase** driven en
    - `README.md` MUST display the adaptive dark/light `<picture>` Fyre lockup header.
    - Native app icons, window icons, and TV banners MUST derive from the canonical **Faceted Glass Planes** mark in `fyre-project/fyre-brand`.
 
-### 12.3 Living Specification Evolution Governance
+### 12.3 How This Spec Changes
 
-This specification is governed as a **Living Specification** under Semantic Versioning (`MAJOR.MINOR.PATCH`) so Fyre clients can push new native capabilities forward without fragmenting the ecosystem:
-
-1. **Versioning & Wire Compatibility Policy:**
-   - **`PATCH` (`2.0.x`):** Editorial clarifications, errata, expanded cross-language examples, and updated conformance matrices with zero normative changes.
-   - **`MINOR` (`2.x.0`):** Backward-compatible additive changes at the runtime/API layer — new optional `fyre.*` capability IDs, new optional `Accept` parameters, new `FYRE-*` diagnostic codes, or new Conformance Classes.
-   - **`MAJOR` (`3.0.0`):** Breaking changes to mandatory core requirements, and any change to a wire record, a `RenderOp`, an `InputEvent` or a host event. **Wire-Level Rule:** records are **fixed-layout and exact-consumption validated (`offset == input.len`)**, and an engine ships together with its client. So a changed record gets a new wire version: `CRANE_MOCK_WIRE_VERSION` and the last byte of the magic go up by one.
-2. **How a Feature Reaches This Spec:**
-   1. **Proposal.** A Discussion in `client-spec` says what a page or an app cannot do today. When the maintainers accept it, it becomes an issue.
-   2. **Working in the lead client.** `crane-mock` and `fyre-swiftui` get the feature, each with tests.
-   3. **Rule and fixture.** The rule goes into this spec together with a fixture in `fyre-tck` that fails for a client without the feature. The version goes up as item 1 says, and `skills/create-fyre-client/` describes the same.
-   4. **Adoption.** Every other client adds the feature and then changes its entry in [`clients.json`](./clients.json). A client whose platform has nothing like it says so in its documentation, and in §8.3 for a capability. It never pretends to support it.
+1. **Nothing has been released yet.** So everything in this spec can change, and nothing has to stay compatible. The version at the top goes up with large changes, so that people know which text they have read.
+2. **The engine:** `crane-mock` stands in for the real Crane, to find out what that one has to offer to a client. It changes together with `fyre-swiftui` and has no versions. A client names the commit that it uses.
+3. **A new feature** begins as a Discussion or an issue. `crane-mock` and `fyre-swiftui` get it first, with tests. Then the rule goes into this spec, together with a fixture in `fyre-tck`. The other clients follow later.
+4. **A platform without the feature:** the client says so in its documentation, and in §8.3 for a capability. It never pretends to support it.
 
 ---
 
