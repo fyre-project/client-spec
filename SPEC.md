@@ -55,6 +55,7 @@ The key words `MUST`, `MUST NOT`, `REQUIRED`, `SHALL`, `SHALL NOT`, `SHOULD`, `S
    - [5.2 Cold-Start `<head>` Envelope Extraction](#52-cold-start-head-envelope-extraction)
    - [5.3 `SafeAttributes` Sanitization Contract](#53-safeattributes-sanitization-contract)
    - [5.4 Case-Sensitive Tag Lookup, Fault Isolation & Frozen Snapshots](#54-case-sensitive-tag-lookup-fault-isolation--frozen-snapshots)
+   - [5.5 Passwords](#55-passwords)
 6. [VSS Dialect Parsing, Modifier Engine & `@supports` Contract](#6-vss-dialect-parsing-modifier-engine--supports-contract)
    - [6.1 Crane VSS Core vs. Native Dialect `ModifierParser` Boundary](#61-crane-vss-core-vs-native-dialect-modifierparser-boundary)
    - [6.2 Lexer/Parser Architecture, LRU Cache & Security Budgets](#62-lexerparser-architecture-lru-cache--security-budgets)
@@ -852,6 +853,15 @@ Native UI toolkits frequently assert, trap, or exhibit undefined layout behavior
    - When rendering a `FyreNodeSnapshot` during a swipe-back transition or offline preview, the render context MUST set `isFrozenSnapshot = true`.
    - Any non-navigation interactive input event (`activate`, `editControl`, `customEvent`) originating from a frozen snapshot MUST be suppressed and emit `FYRE-EVT-002`, preventing duplicate actions against stale DOM node IDs.
 
+### 5.5 Passwords
+
+What a user types into a `<SecureField>` stays between the field and the script of the page:
+
+1. It travels only in the `ControlState` of `edit_control` and `set_control_state`. As in a browser, it never becomes the `value` attribute.
+2. The client and the engine MUST leave it out of diagnostics, logs, the DevTools, the MCP server and saved state. A tree that they show to somebody has `•••` in its place, whatever its length.
+3. Neither `attr()` nor a selector sees it ([VSS, Section 8.3](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md#83-attr-dom-attribute-substitution-vss-core)).
+4. The client lets go of the text when another page covers the page (§9.1), and when the field goes. After "back", the field has the text that the engine sends.
+
 ---
 
 ## 6. VSS Dialect Parsing, Modifier Engine & `@supports` Contract
@@ -1210,16 +1220,20 @@ Per [VML §5.4](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#54-fo
 
 1. **Tier 1 (`liveRemoteHead` — Strictly Per-Origin In-Memory Map):** The `templates` of the most recent `reset_document` whose `url` has the canonical `origin` (§4.2), in the current process session. No other message says whose templates they are. MUST be keyed by canonical origin (never a single tab-global unkeyed slot that leaks across origin transitions).
 2. **Tier 2 (`persistedRemoteHead` — Per-Origin Disk Cache):**
+   - Only the templates of the app's own sites (§9.1) are saved, because no other site is shown.
+   - A saved template counts for **30 days** after its site has last sent it (`updatedAt`). After that, Tiers 3 and 4 count. So a template that somebody has smuggled into a page does not stay forever, even if the site never sends templates itself.
    - Persisted per canonical origin (`scheme://host[:port]`) using a deterministic **SHA-256** hex filename hash inside the app's cache/application-support directory.
    - JSON envelope MUST carry `schemaVersion = 1`, `origin`, `updatedAt`, and serialized `<head>` lifecycle templates (`launch`, `connecting`, `disconnected`, `error`).
-   - Hard disk budgets: **`<= 128 KiB` (`131,072` bytes) per origin** and **`<= 32` origins LRU** (evicting least-recently-used origins atomically).
+   - Hard disk budgets: **`<= 128 KiB` (`131,072` bytes) per origin** and **`<= 32` origins LRU** (evicting least-recently-used origins atomically, but never the site of the first address that the app opens).
    - The cache folder MUST belong to one app. Where the platform does not separate apps, its path MUST contain an identifier of the app, such as the bundle identifier.
    - **Asynchronous Off-UI-Thread I/O:** Tier-2 disk reads and writes MUST execute asynchronously off the UI/render thread (§4.3) so writing updated `<head>` caches never causes 60/120 fps frame hitches.
-   - **Non-Destructive Merge Rule:** A page whose `<head>` omits lifecycle templates MUST NOT wipe previously cached Tier-2 templates for that origin. A page with `template="none"` on a direct child of its `<head>` (`clears_saved_templates`) removes them all, in memory and on disk. Templates of the same page are saved after that. Corrupt, oversized, or wrong-schema cache files MUST be discarded silently with `FYRE-LIFECYCLE-001` (never crashing cold start).
+   - **Non-Destructive Merge Rule:** A page whose `<head>` omits lifecycle templates MUST NOT wipe previously cached Tier-2 templates for that origin. A page with `template="none"` on a direct child of its `<head>` (`clears_saved_templates`) removes them all, in memory and on disk. Templates of the same page are saved after that. An engine also sets `clears_saved_templates` for a page that comes with the header `Clear-Site-Data: "storage"` or `"*"`. Corrupt, oversized, or wrong-schema cache files MUST be discarded silently with `FYRE-LIFECYCLE-001` (never crashing cold start).
 3. **Tier 3 (`bundled`):** App-bundled VML file registered via `registerBundledVML(...)` / `Bundle.main` / Android `assets`, guaranteeing branded offline UX on a fresh install with zero connectivity.
 4. **Tier 4 (`builtIn`):** Minimal native toolkit fallback UI used **ONLY** when Tiers 1–3 do not supply `kind`.
 
 **Styles of a Lifecycle Template:** A template can be shown before the engine has started, when no stylesheet can be read. So the engine sends each template with its finished `resolved_styles`, and the client saves them with it. The styles in a bundled file (Tier 3) come from `style` attributes only.
+
+**What a Lifecycle Template Can Do:** It shows something, and offers the three actions of [VML, Section 5.6](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#56-offline-local-actions--dynamic-error-context): `retry`, `reload` and `back`. Links, text fields and all other controls in it do nothing, and its events go nowhere. It loads nothing from the network: it can show symbols, images of the app and `data:` images.
 
 **Real Lifecycle Template Rendering Rule (Anti-Stub):** When a lifecycle template is resolved from Tiers 1–3, the client MUST genuinely render that template's parsed VML node tree through the client's real VML/VSS native renderer (preserving its elements, VSS styles, `<Text context="...">` substitutions, and `<Button action="retry|reload|back">` triggers). Clients MUST **NEVER** parse or extract `<head>` lifecycle VML templates only to discard their node tree and display a hardcoded native fallback card in their place.
 
