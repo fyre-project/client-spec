@@ -173,7 +173,7 @@ Because Fyre spans every native UI ecosystem from spatial headsets to headless S
    - Live capability registry using canonical `fyre.*` IDs and locked canonical JSON schemas wired to real OS/terminal I/O and the host invocation hook (§8)
    - `NavigationCoordinator`, history traversal, dialogs, and genuinely rendered 4-tier `<head>` lifecycle templates strictly partitioned by canonical origin (`scheme://host[:port]`) with async disk cache (§9)
    - Standard WAI-ARIA metadata preservation (no invented attributes), focus sync, scroll metrics, live `GeometrySnapshot` updates, 10k-row virtualized collections (desktop/mobile/TUI), and Native OS & Display Craft standards (§10)
-   - Structured 25-code `FYRE-*` diagnostics + hardened loopback/Bearer/Origin DevTools/MCP bridge (stripped in Release) + Release hardening gates (§11)
+   - Structured `FYRE-*` diagnostics + hardened loopback/Bearer/Origin DevTools/MCP bridge (stripped in Release) + Release hardening gates (§11)
    - 11-category conformance test suite (`fyre-tck`, including multi-frame interactive UI verification) + 16-route showcase + starter app (§12)
 
 ### 1.4 The Clients
@@ -442,6 +442,7 @@ Native Fyre clients are compiled binaries, whereas OS permissions and hardware c
 
 1. **Frozen at `engine.start()` (Elements, Modifiers & Native Functions):**
    - All built-in and host-application custom views (`registerView`), custom modifiers (`registerModifier`), and native RPC functions (`registerFunction`) MUST be registered on `FyreElementRegistry` **before** calling `FyreEngine.start()`.
+   - A later registration changes nothing and emits `FYRE-REG-001`. If `start()` fails, registering works again. Engines that share a registry freeze it with the first `start()`.
    - During `FyreEngine.start()`, before creating any tabs or parsing any VML/VSS documents, the client constructs its `DialectManifest` and publishes it once via `registerDialectManifest(manifest)` (alongside `setDialectCapabilities(...)`).
    - Once `FyreEngine.start()` completes, **`DialectManifest.elements`, `DialectManifest.modifiers`, and `DialectManifest.native_functions` are strictly immutable** for the lifetime of that browser/engine instance. In real Crane, this lets `crane_browser_t` freeze its dialect-scoped `CustomElementRegistry` and `@supports` capability table once at boot — eliminating mid-session `enqueueCandidates` upgrade storms, cross-tab style invalidation races, and dynamic lock contention.
    - *(Test Harness Note: `crane-mock` accepts subsequent `registerDialectManifest` calls with atomic refcounted `RegistryBox` replacement strictly for unit test harnesses verifying multiple dialect configurations; conformant production clients MUST NOT mutate elements, modifiers, or native functions after `start()`.)*
@@ -647,7 +648,7 @@ An engine dispatches `input` only if the value differs from the last one it hear
 | `1` | `CRANE_EVENT_RENDER_COMMIT` | `RenderCommit` |
 | `2` | `CRANE_EVENT_NAVIGATION` | `u64 tab_id`, `u8 kind (0..3)`, `str url`, `opt_str title`, `i32 entry_index`, `str entry_key`, `u8 presentation_hint (0..5)` (§9.1, §9.2) |
 | `3` | `CRANE_EVENT_DIALOG_REQUEST` | `u64 id`, `u64 tab_id`, `u8 kind (0=alert,1=confirm,2=prompt)`, `str origin`, `str message`, `str default_text` |
-| `4` | `CRANE_EVENT_CONSOLE` | `u8 level (0=debug,1=log,2=info,3=warning,4=error)`, `str message` |
+| `4` | `CRANE_EVENT_CONSOLE` | `u64 tab_id` (`0` if no page has caused it), `u8 level (0=debug,1=log,2=info,3=warning,4=error)`, `str message` |
 | `5` | `CRANE_EVENT_NAVIGATION_FAILURE` | `u64 tab_id`, `str url`, `str message`, `opt_i32 status_code`, `bool is_offline` |
 | `6` | `CRANE_EVENT_CONNECTION_STATE` | `u8 tag (0=launch,1=connecting,2=connected,3=disconnected(opt_str),4=error(NavigationFailure))` |
 | `7` | `CRANE_EVENT_FONT_FACE` | `u64 tab_id`, `u64 node_id`, `str family`, `u16 weight`, `u8 style (0=normal,1=italic,2=oblique)`, `u8 display (0=auto,1=block,2=swap,3=fallback,4=optional)`, `opt_str src_url`, `opt_bytes font_bytes` *(raw SFNT binary bytes — NEVER base64 or UTF-8 string; `node_id` identifies the originating `<FontFace>` element for `load`/`error` events, or `0` for CSS `@font-face`)* |
@@ -735,7 +736,7 @@ CallResponse :=               // respond_call (§7.4)
    - A commit that starts with `reset_document` is a full copy of the page. The client MUST accept it with any number that is newer than the last applied one, and goes on counting from there. A number is newer if it is greater, or if it is `1` and the last applied one is `UInt64.max`. The first commit of a tab is such a copy.
    - Every other commit MUST have the next number: `(lastAppliedSequence == UInt64.max) ? 1 : (lastAppliedSequence + 1)`.
    - A commit with a number that has already been applied is ignored.
-   - If a number is missing, or a commit cannot be decoded or applied (§4.2), the client MUST emit `FYRE-BRIDGE-001`, keep its tree, and call `host.requestResync(tabID)` once. The engine answers with a full copy. Until it arrives, the client drops every other commit of the tab without another request. After 5 seconds without a copy, it asks again.
+   - If a number is missing, or a commit cannot be decoded or applied (§4.2), the client MUST emit `FYRE-BRIDGE-001`, keep its tree, and call `host.requestResync(tabID)` once. If the commit cannot be decoded, the tab is the one that the host names next to the message. The engine answers with a full copy. Until it arrives, the client drops every other commit of the tab without another request. After 5 seconds without a copy, it asks again.
 2. **Iterative DFS Stack Safety (Depth >= 2,000):**
    - `FYRE_WIRE_V2` encoding/decoding, `SubtreeNode` cloning, `FyreNodeStore` insertion/teardown, and `FyreNodeSnapshot` construction MUST use **explicit heap stacks** — never unbounded call-stack recursion — so trees at depth **2,000+** succeed cleanly on mobile threads with small stack limits (512 KB–1 MB).
 3. **Intra-Subtree Duplicate ID & DAG Rejection:**
@@ -1212,6 +1213,7 @@ Every `FyreTabSession` owns a `NavigationCoordinator` synchronized with Crane's 
    - Incoming `CRANE_EVENT_DIALOG_REQUEST` payloads (`kind: 0=alert, 1=confirm, 2=prompt`) MUST be enqueued in a strict FIFO `pendingDialogs` queue keyed by `requestID: u64`.
    - `origin` is the site that asks. If the app has more than one own site (§9.1), the client MUST show its host in the dialog.
    - A dialog MUST appear above everything that the page has open, also above a sheet, a cover or a popover that a modifier has opened.
+   - Only its buttons answer a dialog. If the content that shows it closes, the client MUST NOT answer, and shows the dialog in what is left.
    - Only the head dialog is presented natively at a time. When the user confirms, cancels, or submits prompt text, the client invokes `host.respondDialog(requestID, DialogResponse{ accepted, text })`, dequeues the exact matching `requestID`, and advances to the next queued dialog.
    - Closing a tab MUST auto-cancel any pending dialogs belonging to that tab so Crane's JS execution thread never deadlocks waiting for a response.
 
@@ -1362,7 +1364,7 @@ Desktop windowed clients (macOS, Linux, Windows — including GPUI, Slint, Iced,
 
 ### 11.1 Normative `FYRE-*` Diagnostic Catalog
 
-Every conformant Fyre client MUST emit structured diagnostics (`FyreDiagnosticEvent`: `{ id, timestamp, severity, category, code, nodeSummary?, message, hint? }`) using the **25 canonical `FYRE-*` codes** below:
+Every conformant Fyre client MUST emit structured diagnostics (`FyreDiagnosticEvent`: `{ id, timestamp, severity, category, code, nodeSummary?, message, hint? }`) using the **canonical `FYRE-*` codes** below:
 
 | Code | Severity | Category | Trigger Condition | Required Recovery Behavior |
 |---|---|---|---|---|
@@ -1386,6 +1388,7 @@ Every conformant Fyre client MUST emit structured diagnostics (`FyreDiagnosticEv
 | **`FYRE-NAV-003`** | `warning` / `error` | `navigation` | Navigation load failure, rejected unsafe deep link, or corrupt/oversized `FyreRestorableSessionState` (`> 64 KiB`) | Display non-blocking Retry/Dismiss error banner (if `<body>` exists) or lifecycle `error` template; drop unsafe deep link / stale restore state |
 | **`FYRE-NAV-004`** | `warning` | `navigation` | A page asked for another website or a new window without a tap, or the first address of the app led to a site that is not one of its own (§9.1) | Open nothing; if the tab has shown no document yet, show the lifecycle `error` screen |
 | **`FYRE-CALL-001`** | `warning` | `capability` | A call was refused because its page is not one of the app's own sites, or because it needs a tap (§7.4, §8.2) | Answer with `NotAllowedError` |
+| **`FYRE-REG-001`** | `error` | `general` | A view, a modifier or a native function was registered after `FyreEngine.start()` (§3.5) | Change nothing. Name it, and say that it has to be registered before `start()` |
 | **`FYRE-LIFECYCLE-001`** | `warning` | `network` / `general` | Tier-2 per-origin `<head>` disk cache corrupted, oversized (`> 128 KiB`), schema mismatch, or I/O read/write failure | Discard corrupt cache entry and fall back seamlessly to Tier 3 (`bundled`) / Tier 4 (`builtIn`) |
 | **`FYRE-FONT-001`** | `warning` | `media` | Font URL invalid/missing, download failed, payload `> 16 MiB`, or corrupt SFNT font descriptors | Emit `<FontFace>` `"error"` event; fall back to system font |
 | **`FYRE-FONT-002`** | `warning` | `media` | Platform font engine received un-decoded WOFF/WOFF2 container bytes directly | Emit `<FontFace>` `"error"` event with hint to serve SFNT (`.ttf`/`.otf`/`.ttc`) or decode in Crane |
