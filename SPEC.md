@@ -702,6 +702,7 @@ CSSEnv :=
 11. **Bounded Restorable Session State (`FyreRestorableSessionState`):**
     - Clients MAY persist `{ schemaVersion, url, title, scrollOffsets }` for OS state restoration (e.g., `@SceneStorage`, `SavedStateHandle`, session JSON).
     - Encoded state MUST be hard-capped at **64 KiB (`65,536` bytes)**. On restore, clients MUST validate `schemaVersion` and re-run URL scheme allowlist validation (`http`/`https` only), dropping corrupt or oversized payloads cleanly with `FYRE-NAV-003`.
+    - A restored or continued URL MUST also pass `FyreDeepLinkConfiguration.resolve(url)`. Clients MUST NOT offer a page to system search, or hand the query or the fragment of its URL to another device, unless the app opts in.
 
 ---
 
