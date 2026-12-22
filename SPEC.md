@@ -757,8 +757,8 @@ CallResponse :=               // respond_call (§7.4)
      | equal to `local_edit_revision` | It answers the newest edit. | shows it, if it differs from what the user sees |
 
    - Where the value is the same as what the user sees, the client MUST NOT touch the text, the cursor or the selection.
-   - The client MUST NOT compare texts, or use the time, to find out what a value answers. Only the number says that.
-   - While the user composes a word with an input method (IME), a new value waits until the word is finished. If the word has changed the text, only a value with `0` is still shown then, because the engine answers the new edit.
+   - The client MUST NOT compare texts, or use the time, to find out what a value answers. Only the number says that. A text that comes from an attribute has no number, so [VML, Section 6.3](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#63-strictly-unidirectional-presentation--control-events-no-two-way-binding) has a rule of its own for it.
+   - The unfinished word that a user composes with an input method (IME) can already go to the engine in `edit_control`, between `ime` with `start` and `end`. The page then gets `input` events with `isComposing`, as in a browser. During that time, a new value waits until the word is finished. If the word has changed the text, only a value with `0` is still shown then, because the engine answers the new edit.
    - A full copy of the page (`reset_document`) contains every element that the page still has under the same node ID. An engine MUST NOT use a node ID again for another element of the same tab. So such an element keeps its view, its focus, its text and its numbers. If the engine has not answered the newest edit yet, the client ignores the value in the copy and waits for the answer.
 6. **Durable Unidirectional Property Sync on Retained Toolkits:**
    - Retained and declarative-property UI toolkits (e.g., Qt Quick / QML, GTK 4, WinUI 3, AppKit/UIKit) MUST synchronize downward host `RenderCommit` state into native control properties and modal visibility using **durable declarative downward expressions or guarded property sync** (such as QML `Binding` objects or `onIncomingChanged` guards), while dispatching user interactions strictly **upward** via standard DOM events (`EditControl` / `CustomEvent`).
@@ -1003,7 +1003,7 @@ await document.querySelector("PlayerView").pause();        // A method of a cust
 
 | Name | Reason |
 |---|---|
-| `NotFoundError` | Nothing is registered under this name, or the capability has no such method |
+| `NotFoundError` | Nothing is registered under this name, the capability has no such method, or there is no such file |
 | `NotAllowedError` | The page may not make this call (see below), or the user or the system has refused |
 | `DataError` | The argument is not what the call expects |
 | `NotReadableError` | The device has no such hardware, or it gives no value right now |
@@ -1102,7 +1102,7 @@ These capabilities require zero static App Store / Play Store privacy usage-desc
 | Canonical ID | Normative Method & JSON Schema | Security, Privacy & Platform Rules |
 |---|---|---|
 | **`fyre.clipboard`** | `read({})` → `{"text": string\|null}`<br>`write({"text": string})` → `{"ok": true}` | `UIPasteboard` / `NSPasteboard` / `ClipboardManager` / `QClipboard` / GTK `Clipboard` / OSC 52 terminal clipboard |
-| **`fyre.files`** | `read({"id": string, "offset": number, "length": number})` → the bytes, as an `ArrayBuffer`<br>`save({"name": string, "type"?: string, "text"?: string, "base64"?: string})` → `{"saved": bool}` | Comes with `fyre.filePicker`. `read` gives at most 1 MiB for each call, and less at the end of the file. `NotFoundError` for an unknown `id`, `NotReadableError` if the file is gone. `save` shows the dialog in which the user chooses the place. The page does not learn it. |
+| **`fyre.files`** | `read({"id": string, "offset": number, "length": number})` → the bytes, as an `ArrayBuffer`<br>`save({"name": string, "type"?: string, "text"?: string, "base64"?: string})` → `{"saved": bool}` | Comes with `fyre.filePicker`. `read` gives at most 1 MiB for each call, and less at the end of the file. `NotFoundError` for an unknown `id`, `NotReadableError` if the file is gone. `save` takes either `text` or `base64`, and answers with `DataError` otherwise. It uses only the last part of a `name` that is a path. It shows the dialog in which the user chooses the place. The page does not learn it. |
 | **`fyre.filePicker`** | `pick({"accept"?: string[], "multiple"?: bool, "source"?: "files"\|"photos"})` → `{"files": [file record], "cancelled": bool}` | `photos` shows the photo library where the system has a picker for it, which needs no permission. User-initiated picker ONLY (`UIDocumentPickerViewController`, `NSOpenPanel`, `OpenDocument`, `QFileDialog`, XDG portal, interactive TUI file selector). **Arbitrary directory `"list"` methods are STRICTLY FORBIDDEN!** |
 | **`fyre.share`** | `share({"title"?: string, "text"?: string, "url"?: string})` → `{"shared": bool, "cancelled"?: bool}` | System share sheet (`UIActivityViewController`, `NSSharingServicePicker`, Android `Intent.ACTION_SEND`, XDG portal). When `url` is provided, it **MUST pass a strict `http`/`https` allowlist; `file://` (and `javascript:`/`intent://`) is STRICTLY FORBIDDEN** (`FYRE-ATTR-001`, answered with `DataError`). |
 | **`fyre.haptics`** | `trigger({"style": "light"\|"medium"\|"heavy"\|"selection"\|"success"\|"warning"\|"error"})` → `{"ok": true}` | `UIImpactFeedbackGenerator` / `UINotificationFeedbackGenerator` / `NSHapticFeedbackManager` / `HapticFeedback` / terminal visual/BEL feedback |
