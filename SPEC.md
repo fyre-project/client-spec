@@ -807,7 +807,7 @@ CallResponse :=               // respond_call (§7.4)
    - On multi-window conformance classes (desktop, tablet, spatial), `FyreWindowCoordinator` tracks open secondary scenes/windows spawned via `window.open` (`CRANE_EVENT_OPEN_URL` with `target = 1`). On single-window targets (TV, wearable, TUI), window-open requests MUST degrade gracefully to in-place navigation or host delegate callback.
 10. **Deep-Link Sanitization (`FyreDeepLinkConfiguration` & `FyreDeepLinkRouter`):**
     - Incoming Universal Links, App Links, and custom URL schemes MUST pass through `FyreDeepLinkConfiguration.resolve(url)`:
-      - Always reject `javascript:`, `vbscript:`, `data:`, null bytes (`\0`, `%00`), ASCII control bytes (`< 0x20`, `0x7F`), backslashes (`\`, `%5c`), and dot-segment path traversal (`.`, `..`).
+      - Always reject `javascript:`, `vbscript:`, `data:`, null bytes (`\0`, `%00`), ASCII control bytes (`< 0x20`, `0x7F`), backslashes (`\`, `%5c`), and in a custom scheme also `.` and `..` segments.
       - Reject userinfo (`user:pass@`) and port overrides on custom-scheme rewrites (`customSchemeToOrigin`).
       - Accept only addresses of the app's own sites (§9.1), and custom schemes that the app maps to one of them.
       - Rejected deep links MUST emit `FYRE-NAV-003` and MUST NOT navigate.
@@ -845,11 +845,23 @@ Native UI toolkits frequently assert, trap, or exhibit undefined layout behavior
 1. **Finite Numbers:** Parse decimal numbers after trimming surrounding ASCII whitespace; reject `NaN`, `Infinity`, `-Infinity`, hex floats, and non-numeric strings with a `FYRE-ATTR-001` warning and safe default fallback.
 2. **Non-Negative Extents:** Dimensions (`width`, `height`, `spacing`, `cornerRadius`, `lineWidth`, `padding`) MUST clamp or reject negative/non-finite values (`FYRE-ATTR-001`). Every finite length beyond ±100,000 points, of an attribute or a modifier, MUST be limited to that. A larger one can overflow the layout of the platform and end the app.
 3. **Safe Closed Ranges:** Numeric range controls (`<Slider>`, `<Stepper>`, `<Gauge>`) MUST accept both dialect range syntax (e.g., `in="0...100"`) and explicit `min`/`max` attributes; inverted bounds (`min > max`) MUST be normalized safely (`min <= max`, or fallback default range) with a `FYRE-ATTR-001` warning.
-4. **Strict Per-Context URL Allowlists, Path/Extension Sanitization & `<Link>` Enforcement:**
-   - **Links (`<Link>`):** Allow ONLY `http`, `https`, `mailto`, `tel` (navigation tabs and deep links: `http`, `https` ONLY; `<ShareLink>` / `fyre.share`: `http`, `https` ONLY). Every `<Link>` click/activation handler MUST enforce `SafeAttributes::sanitizeUrl()` **before** invoking `navigate()` or launching an external OS `UriLauncher` / browser intent.
-   - **Images (`<AsyncImage>` / `FyreImageLoader`):** Allow ONLY `http`, `https`, and bounded `data:image/*` (safe raster formats only; NEVER `data:text/html`).
-   - **Fonts (`<FontFace>` / `@font-face` / `FyreFontRegistry`):** Allow ONLY `http`, `https`, and bounded `data:font/*`.
-   - **Unconditionally REJECT everywhere (`FYRE-ATTR-001`):** `file://`, `javascript:`, `vbscript:`, `intent://`, `data:text/html`, ASCII control characters (`\r`, `\n`, `\0`, `< 0x20`, `0x7F`, and percent-encoded `%00`/`%0d`/`%0a`), protocol-relative bypasses (`//evil.example`), path traversal (`..`, `%2e`, `%2E`, `\`, `%5c`), and unsanitized file extensions (temp/cache files on disk MUST derive extensions strictly from validated magic bytes or a fixed alphanumeric allowlist, never raw URL path suffixes).
+4. **Addresses:** A client MUST parse each address with the [WHATWG URL algorithm](https://url.spec.whatwg.org/), relative to the document that it is written in, and check the result. It MUST NOT search the text for `..` or `//`: `../logo.png` and `//cdn.example/a.png` are ordinary addresses.
+
+   | Used for | Allowed |
+   |---|---|
+   | A page (`<NavigationLink>`, a deep link, a restored session) | The app's own sites (§9.1) |
+   | `<Link>` | `https`, `http`, `mailto`, `tel` |
+   | `<ShareLink>`, `fyre.share` | `https`, `http` |
+   | An image | `https`, and `data:` with a raster image |
+   | A font | `https`, and `data:` with a font |
+
+   - `http` counts like `https` for an image or a font if the page itself comes from `http` on the same computer, as during development.
+   - A user name or a password in the address of a page or a link MUST be refused. `https://bank.example@evil.example/` leads to `evil.example`.
+   - Every redirect MUST pass the same check before it is followed.
+   - A page MUST NOT load an image or a font from the network of the user. The client refuses `localhost` and private, link-local and loopback IP addresses, unless the page comes from the same host.
+   - Everything else is refused with `FYRE-ATTR-001`: `file:`, `javascript:`, `vbscript:`, `intent:`, `data:text/html`, and an address that cannot be parsed.
+   - The name of a file on disk (temporary files, caches) MUST come from the validated content or from a hash, never from an address. In the rewrite of a custom scheme (§4.4), `.` and `..` segments are refused.
+   - Every `<Link>` handler MUST make this check **before** it hands the address to the system.
 5. **Strict Boolean Attribute Semantics (VML 2.1 §3.4):**
    - *Presence booleans* (`disabled`, `hidden`, `checked`, `required`, `readonly`, `multiple`, plus `autofocus`, `decorative`, `rich`): `false` when absent or explicitly `"false"` or `"0"`; `true` when present with `""`, `"true"`, `"1"`, or matching attribute name (any other value emits `FYRE-ATTR-001` and falls back to `false`).
    - *Explicit-value booleans* (`isOn`, `isPresented`, `isExpanded`, `animate`, `showsIndicators`, `aria-*`): parse `"true"` / `"1"` as `true` and `"false"` / `"0"` as `false` (any other value emits `FYRE-ATTR-001` and falls back to the element's default).
@@ -919,10 +931,9 @@ Every client's native `ModifierParser` MUST satisfy the following engineering an
    - Each modifier decodes typed arguments (colors, lengths, edges, alignments, fonts, shapes, animations, one-way `attr(...)` reads, `:slot` references) via idiomatic value converters (`SyntaxConvertible` / argument decoders). Two-way `$`-prefixed binding syntax MUST be rejected with `FYRE-MOD-004`.
    - An unrecognized modifier name emits `FYRE-MOD-001` and skips ONLY that modifier call.
    - A recognized modifier whose arguments fail type, arity, or bounds validation emits `FYRE-MOD-002` and skips ONLY that modifier call.
-2. **VSS 1.1 §11 Cross-Statement Context-Specific Partitioning (`FYRE-MOD-003`):**
+2. **Modifiers That Only Fit One Type of Element (VSS §11, `FYRE-MOD-003`):**
    - For toolkits with typed modifier return constraints (such as SwiftUI `Text`/`Image`/`Shape` modifiers returning `Text`/`Image`/`Shape` rather than `some View`, or Jetpack Compose separating Material 3 text/container properties from `Modifier` chains):
-     - **Within a single statement** (or inline `style="..."` chain): strict author order applies; a context-specific modifier appearing *after* a generic `View` modifier acts as an intra-statement barrier violation, MUST emit `FYRE-MOD-003`, and MUST be skipped cleanly.
-     - **Across separate VSS statements** (merged from multiple cascade rules in `RenderCommit`): the renderer MAY partition strictly context-specific modifier statements ahead of generic `View` modifier statements — preserving relative cascade order within each bucket — so utility classes (e.g., `.padded` + `.bold`) compose cleanly.
+     - The client applies the modifiers that only exist for the type of the element first, and all others after them. Each group keeps its order. It makes no difference whether they come from one chain, one rule or several.
      - Applying a context-only modifier (e.g., `resizable()` on a `<VStack>`, or `fill(...)` on a `<Text>`) to an incompatible element type MUST emit `FYRE-MOD-003` and skip that modifier.
 
 ### 6.4 Lock-Free `@supports` Probe Callback & Memoization
@@ -1002,9 +1013,9 @@ Fyre enforces the exact **unidirectional data-flow model** of HTML/DOM and LiveV
 - **Explicit Anti-Pattern Prohibition:** **Two-way client-side data binding is FORBIDDEN in all Fyre client runtimes.** Clients MUST NOT support `$`-prefixed binding syntax, client-side optimistic DOM attribute writebacks, synthetic attribute-change auto-writebacks, or wire-level client attribute mutations.
 
 #### 2. Reactive One-Way `attr(...)` Expressions
-- Supported canonical types (10 types, unified across VML 2.1.0 & VSS 1.1.0): `<string>`, `<number>`, `<integer>`, `<length>`, `<angle>`, `<color>`, `<url>`, `<boolean>`, `<ident>`, `*`.
-- When resolved by Crane VSS Core, `attr(name [type(<t>)][, fallback])` is expanded during Phase 2 cascade and re-emitted whenever the attribute changes.
-- When evaluated natively inside inline `style="..."`, any statement containing `attr(...)` MUST bypass the static LRU cache and read strictly one-way from the **same node's** attributes (never ancestors or siblings).
+- VSS §8.3 defines the 9 types, what `attr()` inserts with and without a type, and what happens if the attribute is missing.
+- The engine puts in the values, for stylesheets and for `style="..."`, and sends the statement again whenever an attribute in it changes. In arguments that take a name (§3.4), it leaves `attr(...)` as it is written.
+- What is left for the client is `attr(...)` in those arguments, and in the `style="..."` of a bundled lifecycle template, which no engine has seen. The client reads it strictly one-way from the attributes of the **same node** (never ancestors or siblings), and MUST NOT keep the parsed statement in a cache that ignores them.
 
 #### 3. Strict `CustomEvent` JSON Validation (`FYRE-EVT-001`)
 Before dispatching `InputEvent.CustomEvent` (`tag = 6`), the client MUST validate that `detail_json` (when present) is well-formed UTF-8 JSON containing only finite numbers (never `NaN` or `±Infinity`). Invalid payloads MUST be dropped cleanly and emit `FYRE-EVT-001`.
