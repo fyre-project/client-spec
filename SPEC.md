@@ -435,6 +435,7 @@ DialectManifest :=
   u32                       element_count    // <= MAX_LIST_ITEMS (500,000); validated against remaining bytes
   ElementDefinitionSpec[element_count]
   str_list                  modifiers        // Supported native modifier names (frozen at engine.start())
+  str_list                  attribute_references // Modifier arguments that take the name of an attribute (see below)
   str_list                  native_functions // Registered native RPC function names (frozen at engine.start())
   str_list                  capability_ids   // Initial genuinely implemented capability IDs (runtime-observable)
 
@@ -450,6 +451,8 @@ ElementDefinitionSpec :=
   str_list                  js_methods                 // Reflected JS prototype RPC methods
   str_list                  dispatched_events          // Emitted CustomEvent names
 ```
+
+**Arguments That Take a Name:** Some modifiers read an attribute by themselves and send an event when the user changes it, such as `isPresented` of `sheet`. They need the name of the attribute, not its value. The client lists these arguments in `attribute_references`: the name of the modifier, a dot, and the label of the argument, or its index if it has none (`sheet.isPresented`, `searchable.text`, `digitalCrownRotation.0`). There the engine leaves `attr(…)` as it is written, also with a type and a fallback. Everywhere else it puts in the value (VSS §8.3).
 
 #### Validation Rules & Exact Error Status Codes
 
@@ -625,7 +628,7 @@ If `animation` is present, the client applies the whole commit inside that anima
 
 | Tag | Variant | Wire Fields | Required Client Tree Store Behavior |
 |---|---|---|---|
-| `0` | `reset_document` | `str url`, `opt_str title`, `u32 template_count`, `LifecycleTemplate[template_count] templates`, `SubtreeNode root` | Iteratively teardown prior tree, validate unique IDs & commit-wide `<= 500,000` node budget, install `root` as new document tree, clear stale focus if removed. `url` is the address of this document, and `templates` are the lifecycle templates in its `<head>` (§9.3) |
+| `0` | `reset_document` | `str url`, `opt_str title`, `bool clears_saved_templates`, `u32 template_count`, `LifecycleTemplate[template_count] templates`, `SubtreeNode root` | Iteratively teardown prior tree, validate unique IDs & commit-wide `<= 500,000` node budget, install `root` as new document tree, clear stale focus if removed. `url` is the address of this document, and `templates` are the lifecycle templates in its `<head>`. `clears_saved_templates` says that the `<head>` has an element with `template="none"` (§9.3) |
 | `1` | `insert_subtree` | `u64 parent_id`, `opt_u64 prev_sib_id`, `SubtreeNode node` | Validate parent exists, no duplicate IDs, and commit-wide `<= 500,000` node budget; insert immediately after `prev_sib_id` (or at index `0` when `prev_sib_id == null`) |
 | `2` | `remove_node` | `u64 node_id` | Detach from parent and iteratively remove entire descendant subtree from store & `GeometrySnapshot`; clear `focusedNodeID` if inside removed subtree |
 | `3` | `set_attribute` | `u64 node_id`, `str name`, `str value` | Insert or update exact-cased attribute `name`; invalidate node style cache if `name == "style"` or `attr()` references `name` |
@@ -653,7 +656,7 @@ Two-way client-side attribute mutation events are **removed and FORBIDDEN**; dec
 | `3` | `ime` | `u64 node_id`, `u8 phase`, `str text` | IME composition lifecycle: **`phase`:** `0 = start`, `1 = update`, `2 = end`, `3 = cancel` |
 | `4` | `focus` | `opt_u64 node_id` | Native focus moved to `node_id` (or blurred when `null`) |
 | `5` | `hover` | `u64 node_id`, `bool is_hovering` | Pointer entered / exited node hit area |
-| `6` | `custom_event` | `u64 node_id`, `str name`, `opt_str detail_json` | Everything else: `submit`, `dismiss`, `refresh`, `load`, `error`, and the events that a modifier or a custom view names |
+| `6` | `custom_event` | `u64 node_id`, `str name`, `opt_str detail_json`, `bool is_from_user` | Everything else: `submit`, `dismiss`, `refresh`, `load`, `error`, and the events that a modifier or a custom view names. `is_from_user` says that a tap, a gesture or a key has caused it, right now |
 
 #### What Each User Action Sends
 
@@ -672,6 +675,10 @@ A client MUST send exactly these messages, and an engine MUST turn them into exa
 | pulls to refresh | `custom_event` `refresh` on the element with the modifier | `refresh` |
 
 An engine dispatches `input` only if the value differs from the last one it heard, and `change` for every `edit_control` with `is_final`. There is no `close` event. A sheet that a navigation has opened (§9.2) sends no `dismiss`: closing it goes back in the history.
+
+`activate`, `edit_control`, `key`, and a `custom_event` with `is_from_user` give the page a user activation, as a click does in a browser. Nothing else does. So a modifier that sends an event by itself, such as `onAppear` or `task`, cannot open a file picker or the browser.
+
+**Events From Styles:** Anyone who can write a style must not be able to press a button with it. A modifier that takes the name of an event MUST refuse the names that a client or an engine uses itself, with `FYRE-MOD-002`: `click`, `dblclick`, `contextmenu`, `input`, `beforeinput`, `change`, `submit`, `reset`, `focus`, `blur`, `focusin`, `focusout`, `dismiss`, `close`, `cancel`, `toggle`, `refresh`, `load`, `error`, `scroll`, `wheel`, `select`, `copy`, `cut`, `paste`, `drop`, and every name that starts with `key`, `mouse`, `pointer`, `touch`, `drag` or `composition`. The comparison ignores the case of ASCII letters.
 
 #### All 10 Normative Host Event Kinds (`crane_mock_event_kind`)
 
@@ -1213,7 +1220,7 @@ Per [VML 2.1.0 §5.4](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md
    - Hard disk budgets: **`<= 128 KiB` (`131,072` bytes) per origin** and **`<= 32` origins LRU** (evicting least-recently-used origins atomically).
    - The cache folder MUST belong to one app. Where the platform does not separate apps, its path MUST contain an identifier of the app, such as the bundle identifier.
    - **Asynchronous Off-UI-Thread I/O:** Tier-2 disk reads and writes MUST execute asynchronously off the UI/render thread (§4.3) so writing updated `<head>` caches never causes 60/120 fps frame hitches.
-   - **Non-Destructive Merge Rule:** A page whose `<head>` omits lifecycle templates MUST NOT wipe previously cached Tier-2 templates for that origin. Corrupt, oversized, or wrong-schema cache files MUST be discarded silently with `FYRE-LIFECYCLE-001` (never crashing cold start).
+   - **Non-Destructive Merge Rule:** A page whose `<head>` omits lifecycle templates MUST NOT wipe previously cached Tier-2 templates for that origin. A page with `template="none"` on a direct child of its `<head>` (`clears_saved_templates`) removes them all, in memory and on disk. Templates of the same page are saved after that. Corrupt, oversized, or wrong-schema cache files MUST be discarded silently with `FYRE-LIFECYCLE-001` (never crashing cold start).
 3. **Tier 3 (`bundled`):** App-bundled VML file registered via `registerBundledVML(...)` / `Bundle.main` / Android `assets`, guaranteeing branded offline UX on a fresh install with zero connectivity.
 4. **Tier 4 (`builtIn`):** Minimal native toolkit fallback UI used **ONLY** when Tiers 1–3 do not supply `kind`.
 
