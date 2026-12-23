@@ -469,7 +469,7 @@ Per Crane's Platform Protocol §6.9 (`docs/platform-protocol.md`), **Crane never
 
 **Measure Only When Asked:** Few pages ever ask where an element is, and measuring every element at every scroll step makes scrolling slow. So a client MUST NOT do it by itself.
 
-- The engine sends `CRANE_EVENT_MEASURE` with `mode = 1` before it answers a script or a tool that needs a position. The client measures the rendered elements of the tab once.
+- The engine sends `CRANE_EVENT_MEASURE` with `mode = 1` before it answers a script or a tool that needs a position, the rendered text of an element, or whether an element is rendered. All three are only up to date after that. The client measures the rendered elements of the tab once.
 - While a `ResizeObserver` or an `IntersectionObserver` is active, the engine asks with `mode = 2`. The client then measures after every change of the layout, until the engine sends `mode = 0`.
 - Each time, the client updates the `GeometrySnapshot` and then calls `notifyLayoutUpdated(tabID)`. The engine MUST NOT wait longer than one second for that. After that it uses the last positions it knows.
 - The client always reports the viewport and the scroll metrics of its scroll containers, without being asked.
@@ -887,7 +887,7 @@ Per [VSS §1.4](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md#14-re
 
 Every client's native `ModifierParser` MUST satisfy the following engineering and security invariants:
 
-1. **Zero-Dependency Lexer/Parser:** Built in the host language with zero external parser-generator or scripting-engine dependencies. MUST accept both dot-chaining (`.padding(16).bold()`) and semicolon/newline separation (`padding(16); bold()`), permissive whitespace, single- and double-quoted strings, CSS color shorthands (`#RGB`, `#RRGGBB`, `#RRGGBBAA`, `rgb(...)`, `rgba(...)`, `hsl(...)`), and reject host-language declarations (`struct`, `func`, `let`, `var`, `if`, `for`, `switch`, trailing closures `{ ... }`) with `FYRE-MOD-004`.
+1. **Zero-Dependency Lexer/Parser:** Built in the host language with zero external parser-generator or scripting-engine dependencies. MUST accept both dot-chaining (`.padding(16).bold()`) and semicolon separation (`padding(16); bold()`), permissive whitespace, single- and double-quoted strings, CSS color shorthands (`#RGB`, `#RRGGBB`, `#RRGGBBAA`, `rgb(...)`, `rgba(...)`, `hsl(...)`), and reject host-language declarations (`struct`, `func`, `let`, `var`, `if`, `for`, `switch`, trailing closures `{ ... }`) with `FYRE-MOD-004`.
 2. **Hard Security & DoS Budgets (`FYRE-MOD-004`):**
    Every parser MUST enforce bounded resource limits BEFORE allocating unbounded ASTs or caching results:
 
