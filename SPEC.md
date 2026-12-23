@@ -1042,7 +1042,7 @@ Clients and servers compose styling through four standard VSS layers (no proprie
 ### 7.4 Strict Unidirectional Data Flow, `attr()`, `CustomEvent` & `NativeFunction`
 
 #### 1. Strict Unidirectional Data Flow (Two-Way Client-Side Binding FORBIDDEN)
-Fyre enforces the exact **unidirectional data-flow model** of HTML/DOM and LiveView Native 0.4 across every client runtime:
+In every client, data flows in **one direction**, whatever framework drives the page:
 
 - **Downward (One-Way Reads Only):** Authoritative state flows strictly downward from the engine via `RenderCommit` (`SetAttribute`, `SetControlState`, `SetResolvedStyles`, etc.) and one-way `attr(name [type(<type>)][, fallback])` reads on the **same element** (e.g., `padding(attr(data-pad, 14))`, `sheet(isPresented: attr(showSheet), content: :details)`, `searchable(text: attr(query))`).
 - **Upward (One-Way DOM Events Only):** Native controls and framework APIs that internally take a toolkit binding (such as SwiftUI's `Binding<Bool>` on `.sheet(isPresented:)` or `Binding<String>` on `.searchable(text:)`) MUST wrap it in a one-way adapter whose getter reads the authoritative DOM attribute/state and whose setter **MUST NEVER** mutate the DOM attribute directly. Instead, the setter ONLY dispatches standard upward DOM events (§4.2) via `InputEvent.EditControl` (`tag = 1`) or `InputEvent.CustomEvent` (`tag = 6`). The engine, page JavaScript, or server is the single source of truth and decides whether to accept, reject, or transform the user interaction and emit the next `RenderCommit`.
@@ -1164,7 +1164,7 @@ A page never learns where a file is, because the path can contain names of peopl
 - `name` is the last part of the path, `type` the MIME type or `""`, and `size` the number of bytes.
 - File records come from `fyre.filePicker`, and in the event of a modifier that takes a drop, a paste or a chosen file (in SwiftUI `onDrop`, `dropDestination`, `onInsert`, `pasteDestination`, `onPasteCommand`, `importsItemProviders`, `importableFromServices`, `<PasteButton>` and `fileImporter`). Its `detail` is `{"files": [file record], "text": string[]}`, plus what the modifier adds, such as the place of the drop. A folder is not a file, so the client leaves it out.
 - What a page offers to a drag, the clipboard or a service of the system is a text, a web address or an image of the app, and never a file of the user.
-- In JavaScript, the engine puts a `File` object in the place of each file record. So a page uploads it as on the web: with `fetch`, in a `FormData`, or with LiveView. When the page reads the content, the engine calls `fyre.files` `read`.
+- In JavaScript, the engine puts a `File` object in the place of each file record. So a page uploads it as on the web: with `fetch`, in a `FormData`, or with its framework. When the page reads the content, the engine calls `fyre.files` `read`.
 - `fyre.files` comes and goes with `fyre.filePicker`. Without them, drops and pastes only carry texts.
 - A modifier that opens a dialog for files by itself, such as `fileImporter`, `fileExporter` and `fileMover`, MUST only work if the app has registered `fyre.filePicker`. Otherwise it does nothing and emits `FYRE-CALL-001`. The `detail` of its event has `success` (`bool`). It never has the error of the system, which can name a folder. The `file` of `fileMover` is the `id` of a file record.
 
