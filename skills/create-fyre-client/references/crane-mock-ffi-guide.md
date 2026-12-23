@@ -104,17 +104,19 @@ Always encode and decode `SubtreeNode` using an explicit heap stack so **2,000-d
 ### Physical `CSSEnv` (`crane_mock_host_set_css_env`)
 `f64 safe_area_top` · `f64 safe_area_right` · `f64 safe_area_bottom` · `f64 safe_area_left` · `f64 keyboard_height` *(CSS Environment Variables Level 1 physical insets, RTL-safe)*.
 
-### Event Payloads (`crane_mock_event_kind` `1..10`)
+### Event Payloads (`crane_mock_event_kind` `1..12`)
 - `1 (RENDER_COMMIT)` → `RenderCommit`
 - `2 (NAVIGATION)` → `u64 tab_id`, `u8 kind (0..3)`, `str url`, `opt_str title`, `i32 entry_index`, `str entry_key`, `u8 presentation_hint (0..5)`
 - `3 (DIALOG_REQUEST)` → `u64 id`, `u64 tab_id`, `u8 kind (0=alert,1=confirm,2=prompt)`, `str origin`, `str message`, `str default_text`
-- `4 (CONSOLE)` → `u8 level (0=debug..4=error)`, `str message`
+- `4 (CONSOLE)` → `u64 tab_id` (`0` if no page has caused it), `u8 level (0=debug..4=error)`, `str message`
 - `5 (NAVIGATION_FAILURE)` → `u64 tab_id`, `str url`, `str message`, `opt_i32 status_code`, `bool is_offline`
 - `6 (CONNECTION_STATE)` → `u8 tag (0=launch,1=connecting,2=connected,3=disconnected(opt_str),4=error(NavigationFailure))`
 - `7 (FONT_FACE)` → `u64 tab_id`, `u64 node_id`, `str family`, `u16 weight`, `u8 style (0..2)`, `u8 display (0..4)`, `opt_str src_url`, `opt_bytes font_bytes` *(raw SFNT binary bytes — NEVER base64 or UTF-8 string; `node_id` identifies originating `<FontFace>` element for `load`/`error` events, `0` for CSS `@font-face`)*
 - `8 (OPEN_URL)` → `u64 tab_id`, `str url`, `u8 target (0=browser,1=new window)`, `bool has_user_activation`
 - `9 (CALL)` → `u64 id`, `u64 tab_id`, `u64 node_id`, `str origin`, `str url`, `bool has_user_activation`, `str target`, `str method`, `str argument_json` — answered with `respond_call`: `u8 tag` (`0` = `str json`, `1` = `str name`, `str message`, `2` = `bytes data`)
 - `10 (MEASURE)` → `u64 tab_id`, `u8 mode (0=stop,1=once,2=until stopped)`
+- `11 (REQUEST_CANCELLED)` → `u64 tab_id`, `u8 kind (0=dialog,1=call)`, `u64 id`
+- `12 (HOVER)` → `u64 tab_id`, `bool is_wanted`
 
 ### Safety Tip for DAG Inputs in Host Languages
 If a host language allows constructing shared-reference DAG `SubtreeNode`s in memory (e.g., 32-level binary DAG tests), run an iterative `seenIDs` check before encoding to `FYRE_WIRE_V2` so duplicate-ID DAGs are rejected in O(N) without exponential expansion (`FYRE-BRIDGE-001`).
