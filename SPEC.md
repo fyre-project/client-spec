@@ -1207,6 +1207,7 @@ Every `FyreTabSession` owns a `NavigationCoordinator` synchronized with Crane's 
    | A script or a redirect | Navigates the tab | The engine ends the navigation and sends `CRANE_EVENT_OPEN_URL` with `target = 0` |
    | `window.open` | The engine sends `CRANE_EVENT_OPEN_URL` with `target = 1` | The same with `target = 0` |
 
+   - A dialect with only one control for links, such as `<HyperlinkButton>` in WinUI 3, uses it for both: an own site navigates the tab, and another site opens in the browser.
    - `has_user_activation` says that the user has just tapped or pressed a key (the transient activation of the HTML Standard, which a redirect keeps). A tap counts for five seconds, and the first address of a tab has none. If `has_user_activation` is false, the client MUST NOT open anything and emits `FYRE-NAV-004`. An address that the app itself opens never needs a tap: the client checks whether it is one of the own sites before it asks the engine, and opens every other one in the browser at once. So a page cannot open the browser by itself. The client also makes the check of §5.3 for a link.
    - If the tab has shown no document yet, the client also shows the `error` screen (§9.3). This happens when the first address of the app redirects to a site that is not on the list. A retry opens the address that the app asked for, not the one it was led to.
    - Where the system has no browser, as on Apple TV and Apple Watch, the client MUST show the address to the user instead, for example in an alert.
