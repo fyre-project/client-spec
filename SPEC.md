@@ -166,7 +166,7 @@ Because Fyre spans every native UI ecosystem from spatial headsets to headless S
 3. **Mandatory Cross-Class Core (NEVER Skippable):** Every conformant client — regardless of Conformance Class — MUST implement:
    - Single-token dialect normalization (§2)
    - Boot-time frozen `DialectManifest` registration (9 exact lowercase reserved envelope tags) & exact case-preserving tag lookup (§3)
-   - Strictly **unidirectional data flow** (one-way downward `RenderCommit` & `attr()` reads; upward DOM events only — two-way client-side data binding is **FORBIDDEN**), all 13 `RenderOp`s, all 7 `FyreInputEvent`s (`0..6`), all 8 `ControlState` schemas, atomic commit sequencing, iterative 2,000-depth stack safety, commit-wide 500k-node / pre-allocation / strict-UTF-8 wire decoding, in-place incremental widget reconciliation with `edit_revision` cursor/IME preservation, durable unidirectional property sync, zero-unwind FFI safety, and non-blocking UI threads (§4)
+   - Strictly **unidirectional data flow** (one-way downward `RenderCommit` & `attr()` reads; upward DOM events only — two-way client-side data binding is **FORBIDDEN**), all 14 `RenderOp`s, all 7 `FyreInputEvent`s (`0..6`), all 8 `ControlState` schemas, atomic commit sequencing, iterative 2,000-depth stack safety, commit-wide 500k-node / pre-allocation / strict-UTF-8 wire decoding, in-place incremental widget reconciliation with `edit_revision` cursor/IME preservation, durable unidirectional property sync, zero-unwind FFI safety, and non-blocking UI threads (§4)
    - `SafeAttributes` sanitization (`FYRE-ATTR-001`, including strict per-context URL allowlists & `<Link>` validation) and view fault isolation (`FYRE-VIEW-001`) (§5)
    - Bounded, LRU-cached native `ModifierParser` + truthful lock-free `@supports` probe callback (§6)
    - Extensibility APIs for custom views, custom modifiers, custom stylesheets, one-way `attr()`, `CustomEvent`, and `NativeFunction` (§7)
@@ -395,6 +395,7 @@ DialectManifest :=
   ElementDefinitionSpec[element_count]
   str_list                  modifiers        // Supported native modifier names (frozen at engine.start())
   str_list                  attribute_references // Modifier arguments that take the name of an attribute (see below)
+  str_list                  prepared_modifiers // Modifiers that need a prepared element, at most 8 (see below)
   str_list                  native_functions // Registered native RPC function names (frozen at engine.start())
   str_list                  capability_ids   // Initial genuinely implemented capability IDs (runtime-observable)
 
@@ -420,6 +421,8 @@ ElementDefinitionSpec :=
 
 **Arguments That Take a Name:** Some modifiers read an attribute by themselves and send an event when the user changes it, such as `isPresented` of `sheet`. They need the name of the attribute, not its value. The client lists these arguments in `attribute_references`: the name of the modifier, a dot, and the label of the argument, or its index if it has none (`sheet.isPresented`, `searchable.text`, `digitalCrownRotation.0`). There the engine leaves `attr(…)` as it is written, also with a type and a fallback. A `var()` inside it is still replaced. Only the arguments of the modifier itself count, not those of a call inside them. Everywhere else it puts in the value (VSS §8.3).
 
+**Modifiers That Need a Prepared Element:** Some toolkits can only apply a modifier smoothly if the element was prepared for it from the start, for example to scale it while the pointer is over it. The client lists these modifiers in `prepared_modifiers`, in an order that stays the same. For each element, the engine then says which of them a rule can apply without a change of the page: now, in another state such as `:hover`, or when a media query or `@supports` answers differently. A rule that needs another class, attribute or element does not count. If one of these changes, the engine says so with `set_prepared_modifiers` (§4.2).
+
 #### Validation Rules & Exact Error Status Codes
 
 `crane_mock_host_register_dialect_manifest` MUST validate the payload strictly and leave any previously registered manifest intact on error:
@@ -430,6 +433,7 @@ ElementDefinitionSpec :=
 | Bad magic (`!= 0x46595202`), truncated payload (`UnexpectedEof`), invalid `control_state_schema` (`> 7`), or length `> MAX_LIST_ITEMS` / `MAX_STRING_BYTES` | `CRANE_MOCK_ERR_PARSE_FAILED (4)` | Wire decode error; zero leaked memory |
 | Empty/whitespace-only `dialect`, or control chars (`< 0x20` or `0x7F`) in `dialect` | `CRANE_MOCK_ERR_INVALID_ARGUMENT (1)` | Semantic manifest validation failure |
 | Any `tag_name` is empty, begins with an ASCII digit (`0`–`9`), contains whitespace/control chars (`<= 0x20` or `0x7F`), or matches any of the **9** exact lowercase `RESERVED_ENVELOPE_TAGS` (`vml`, `head`, `body`, `title`, `meta`, `link`, `script`, `style`, `template`) | `CRANE_MOCK_ERR_INVALID_ARGUMENT (1)` | Exact case-sensitive match (`std.mem.eql`); PascalCase `<Link>` / `<Title>` / `<Template>` MUST pass; emit `FYRE-TAG-004` |
+| More than 8 `prepared_modifiers` | `CRANE_MOCK_ERR_INVALID_ARGUMENT (1)` | A node has one bit for each |
 | Allocation failure | `CRANE_MOCK_ERR_OUT_OF_MEMORY (3)` | Previous manifest remains active |
 | Host already shut down | `CRANE_MOCK_ERR_SHUTDOWN (6)` | No state mutation |
 | Valid manifest accepted | `CRANE_MOCK_OK (0)` | Atomic replacement + VSS cache invalidation |
@@ -550,6 +554,7 @@ SubtreeNode :=
   ControlState  control_state
   u32           interaction_states  // InteractionStates
   opt_str_list  resolved_styles     // Modifier statements after the cascade; absent: use the `style` attribute
+  u8            prepared_modifiers  // Bit n stands for the name with index n in DialectManifest.prepared_modifiers
   u32           child_count
   SubtreeNode[child_count]          // Each child with all of its children, before the next one
 
@@ -593,7 +598,7 @@ RenderCommit :=
 
 If `animation` is present, the client applies the whole commit inside that animation. So elements that the commit adds, moves or removes run their `transition`. An animation that the client cannot read is skipped with `FYRE-MOD-002`, and the commit is applied without it.
 
-#### All 13 Normative `RenderOp` Mutations (`tag: u8`)
+#### All 14 Normative `RenderOp` Mutations (`tag: u8`)
 
 | Tag | Variant | Wire Fields | Required Client Tree Store Behavior |
 |---|---|---|---|
@@ -610,6 +615,7 @@ If `animation` is present, the client applies the whole commit inside that anima
 | `10` | `scroll_into_view` | `u64 node_id`, `u8 anchor`, `bool animated` | Bring target node into visible scroll viewport. **`anchor`:** `0 = top` · `1 = center` · `2 = bottom` · `3 = leading` · `4 = trailing` · `5 = nearest` |
 | `11` | `set_resolved_styles` | `u64 node_id`, `opt_str_list statements` | Replace node's resolved VSS modifier statement list (`null` clears to fallback inline `style`) |
 | `12` | `set_interned_styles` | `u64 node_id`, `u32 count`, `u32[count] indices` | Resolve each index against `RenderCommit.style_table[idx]` and set `resolvedStyleStatements` |
+| `13` | `set_prepared_modifiers` | `u64 node_id`, `u8 prepared_modifiers` | Replace the byte of the node. Only this element may be built anew |
 
 A commit is applied as a whole or not at all. If an operation names a node that the client does not have, a parent that cannot hold it, a previous sibling that is not a child of that parent, or an index outside of `style_table`, the client MUST leave its tree as it was, emit `FYRE-BRIDGE-001`, and ask for a fresh copy (§4.4). It does the same with a commit that it cannot decode.
 
@@ -650,7 +656,7 @@ An engine dispatches `input` only if the value differs from the last one it hear
 
 **Events From Styles:** Anyone who can write a style must not be able to press a button with it. A modifier that takes the name of an event MUST refuse the names that a client or an engine uses itself, with `FYRE-MOD-002`: `click`, `dblclick`, `contextmenu`, `input`, `beforeinput`, `change`, `submit`, `reset`, `focus`, `blur`, `focusin`, `focusout`, `dismiss`, `close`, `cancel`, `toggle`, `refresh`, `load`, `error`, `scroll`, `wheel`, `select`, `selectionchange`, `copy`, `cut`, `paste`, `drop`, and every name that starts with `key`, `mouse`, `pointer`, `touch`, `drag` or `composition`. The comparison ignores the case of ASCII letters. The default name of a modifier MUST NOT be one of these either. There are two exceptions, because the client sends these events anyway when the user does the same thing: `refresh` for `refreshable()`, and `submit` for `onSubmit()`.
 
-#### All 11 Normative Host Event Kinds (`crane_mock_event_kind`)
+#### All 12 Normative Host Event Kinds (`crane_mock_event_kind`)
 
 | Value | Kind | `FYRE_WIRE_V2` Payload |
 |---|---|---|
@@ -665,6 +671,16 @@ An engine dispatches `input` only if the value differs from the last one it hear
 | `9` | `CRANE_EVENT_CALL` | `Call` (§7.4) |
 | `10` | `CRANE_EVENT_MEASURE` | `u64 tab_id`, `u8 mode (0=stop,1=once,2=until stopped)` (§3.6) |
 | `11` | `CRANE_EVENT_REQUEST_CANCELLED` | `u64 tab_id`, `u8 kind (0=dialog,1=call)`, `u64 id` (§7.4, §9.2) |
+| `12` | `CRANE_EVENT_HOVER` | `u64 tab_id`, `bool is_wanted`: whether the page needs to know where the pointer is (see below) |
+
+**Follow the Pointer Only When Asked:** Following the pointer over every element makes drawing and scrolling slower, and few pages need it. So a client MUST NOT do it by itself.
+
+- A page needs the pointer while one of its rules has `:hover`, also a rule that does not apply now, or while a script listens for the pointer. The engine sends `CRANE_EVENT_HOVER` when that starts and when it stops.
+- While `is_wanted` is true, the client sends `hover` for each element that the pointer enters or leaves. Otherwise it does so only for an element with a modifier of its own for that, such as `onHover`. It never sends the same change twice.
+- Every `reset_document` sets it back to false, also a full copy (§4.4). If the page needs the pointer, the event follows.
+- After false, the engine forgets where the pointer was, because nobody says any more when it leaves an element.
+
+**Prepared Elements:** The client prepares an element for exactly the modifiers in `prepared_modifiers`. If `resolved_styles` is absent, it prepares it for those in its `style` attribute. It ignores bits without a name. An element whose byte stays the same MUST keep its view.
 
 #### Everything Else That a Client Sends
 
@@ -1498,7 +1514,7 @@ Every conformant Fyre client MUST ship an automated test suite covering all **11
 > [!IMPORTANT]
 > **Prohibition of Hollow Conformance Tests:** Tests that only assert `node_count > 0`, `pixels > 1000` (or non-blank pixel counts), hidden/internal controller fields, or a single `reconcile()` pass are strictly **FORBIDDEN** as conformance evidence. Every client MUST prove real multi-frame interactive widget mutation, preserved native widget identity, non-zero rendered geometry bounds, and dual-theme visual fidelity (Category 11).
 
-1. **`FYRE_WIRE_V2` & Bridge Parity (`fyre-tck` Golden Vectors):** Round-trip tests for magic bytes `02 52 59 46` (`0x46595202`), all 13 `RenderOp`s (including `SetControlState.acknowledged_edit_revision`), all 8 `ControlState`s (including UTF-16 code-unit `selection_start`/`selection_end`), all **7 `InputEvent`s (`0..6`; asserting `tag = 7` is rejected!)** with `edit_revision`, `Key` bitmask (`1|2|4|8|16`), and `IME` `phase = 3 (cancel)`, all 11 Host Events (including `CRANE_EVENT_FONT_FACE` `node_id` + raw `opt_bytes`), a commit with an `animation` and with lifecycle templates in `reset_document`, every record of §4.2, physical `CSSEnv` (`top`/`right`/`bottom`/`left`/`keyboard_height`), `UInt64.max` node IDs, IEEE-754 floats, strict UTF-8 rejection on `str` fields, pre-allocation remaining-byte bounds checks, commit-wide `<= 500,000` node budget, exact-consumption trailing-byte rejection, `GeometrySnapshot` hit-testing, and RFC 9110 `Accept` parse/format (confirming `color-scheme` always resolves to concrete `light` or `dark` and canonical 19 `target` tokens).
+1. **`FYRE_WIRE_V2` & Bridge Parity (`fyre-tck` Golden Vectors):** Round-trip tests for magic bytes `02 52 59 46` (`0x46595202`), all 14 `RenderOp`s (including `SetControlState.acknowledged_edit_revision`), all 8 `ControlState`s (including UTF-16 code-unit `selection_start`/`selection_end`), all **7 `InputEvent`s (`0..6`; asserting `tag = 7` is rejected!)** with `edit_revision`, `Key` bitmask (`1|2|4|8|16`), and `IME` `phase = 3 (cancel)`, all 12 Host Events (including `CRANE_EVENT_FONT_FACE` `node_id` + raw `opt_bytes`), a commit with an `animation` and with lifecycle templates in `reset_document`, every record of §4.2, physical `CSSEnv` (`top`/`right`/`bottom`/`left`/`keyboard_height`), `UInt64.max` node IDs, IEEE-754 floats, strict UTF-8 rejection on `str` fields, pre-allocation remaining-byte bounds checks, commit-wide `<= 500,000` node budget, exact-consumption trailing-byte rejection, `GeometrySnapshot` hit-testing, and RFC 9110 `Accept` parse/format (confirming `color-scheme` always resolves to concrete `light` or `dark` and canonical 19 `target` tokens).
 2. **`DialectManifest` Boot Registration, Case Sensitivity & 1:1 Manifest Truth:** Round-trip `registerDialectManifest` + `CRANE_QUERY_DIALECT_MANIFEST (14)` + `crane_wire_to_json (6)`; verify pre-start custom views, modifiers, and native functions are frozen at `engine.start()` while runtime capability availability/permissions remain dynamically observable; verify rejection of all **9 exact lowercase reserved envelope tags** (`vml`, `head`, `body`, `title`, `meta`, `link`, `script`, `style`, `template`) via case-sensitive `std.mem.eql` with `CRANE_MOCK_ERR_INVALID_ARGUMENT` + `FYRE-TAG-004`; acceptance of PascalCase `<Link>`, `<Title>`, `<Template>`; exact case lookup vs. O(1) case-insensitive suggestion (`FYRE-TAG-002`); manifest-driven `formAssociated` control-state inference; and **1:1 truth parity** confirming every advertised element, modifier, and capability genuinely renders/executes on the native toolkit (zero stubs, zero parser↔renderer key drift, zero ghost modifiers — §3.4 & §6.4).
 3. **Calls From a Page (Canonical JSON Schemas):** End-to-end tests exercising `crane_mock_host_emit_call` and `crane_mock_host_respond_call` through the host C ABI / JNI, verifying that a site that is not one of the app's own and a missing tap are refused, exact canonical dot-separated capability IDs (`fyre.clipboard`, `fyre.filePicker`, `fyre.files`, `fyre.share`, `fyre.haptics`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications`), exact §8.2 JSON schemas, rejection of forbidden `fyre.filePicker` `"list"` methods, rejection of `file://` URLs in `fyre.share`, zero hardcoded fake geolocation/motion readings, live OS/terminal I/O wiring, non-blocking execution off the UI thread, and unregistered capability/function error handling.
 4. **2,000-Depth Iterative Stack Safety, DAG Rejection & Repair:** Verify that a missing commit, a commit that cannot be decoded and one that names an unknown node each leave the tree as it was and lead to exactly one `requestResync`, and that the copy is accepted with any newer number (§4.4). Construct, wire-encode, wire-decode, apply (`ResetDocument`), copy, and teardown a **2,000-deep** chain without stack overflow; verify intra-subtree duplicate IDs and shared-reference binary DAGs are rejected cleanly (`FYRE-BRIDGE-001`) in O(N).
