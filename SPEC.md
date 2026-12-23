@@ -1302,7 +1302,7 @@ GUI conformance classes MUST implement `FyreFontRegistry` to support both VML `<
    - Clients MUST observe OS reduced-motion settings, mirror them into `ClientProfile` (`reduced-motion=true|false`), and expose them to all animation views and scroll transitions.
 2. **Reduced-Motion Suppression Contract:**
    - When `reducedMotion == true`, continuous/spring/keyframe/phase animations (`<PhaseAnimator>`, `<KeyframeAnimator>`, `<AnimatedBox>`, animated `scrollTo`/`scrollIntoView`, transition bounces) MUST either jump directly to their settled target state or cross-fade gently without parallax/scaling/bouncing motion.
-3. **Animated Updates:** `fyre.withAnimation(animation, callback)` runs `callback` in the page and sends everything that it changes in the document as one commit with that `animation` (§4.2). It is the only way to animate elements that are added or removed. `animation` is a string in the dialect's own syntax, such as `".bouncy"`. When `reducedMotion == true`, the client applies the commit without it.
+3. **Animated Updates:** `fyre.withAnimation(animation, callback)` runs `callback` in the page and sends everything that it changes in the document as one commit with that `animation` (§4.2). Elements that are added, removed or moved also animate if an element around them has the modifier `animation(...)` without a `value`: it covers every change in its list of children. `animation` is a string in the dialect's own syntax, such as `".bouncy"`. When `reducedMotion == true`, neither of the two moves anything, and the client applies the commit at once.
 
 ### 10.4 WAI-ARIA Accessibility, Focus Sync, Scroll & Live Geometry
 
