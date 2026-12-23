@@ -627,8 +627,8 @@ Two-way client-side attribute mutation events are **removed and FORBIDDEN**; dec
 |---|---|---|---|
 | `0` | `activate` | `u64 node_id` | Button tap/click, Enter/Space activation |
 | `1` | `edit_control` | `u64 node_id`, `ControlState control_state`, `u64 edit_revision`, `bool is_final` | The user changes the value of a control. `edit_revision` is a strictly monotonic per-node client counter starting at `1`, echoed in `set_control_state.acknowledged_edit_revision`. `is_final` says that the user is done with this change (see the next table) |
-| `2` | `key` | `opt_u64 node_id`, `str key`, `str code`, `bool is_down`, `u32 modifiers` | Hardware/software keyboard keydown / keyup; `node_id = null` if unfocused; **`modifiers` bitmask:** `1 = Shift`, `2 = Control`, `4 = Alt/Option`, `8 = Meta/Command`, `16 = Repeat` |
-| `3` | `ime` | `u64 node_id`, `u8 phase`, `str text` | IME composition lifecycle: **`phase`:** `0 = start`, `1 = update`, `2 = end`, `3 = cancel` |
+| `2` | `key` | `opt_u64 node_id`, `str key`, `str code`, `bool is_down`, `u32 modifiers` | A key of a hardware keyboard goes down or up (see below). `node_id` is the element with the focus, or `null`; **`modifiers` bitmask:** `1 = Shift`, `2 = Control`, `4 = Alt/Option`, `8 = Meta/Command`, `16 = Repeat` |
+| `3` | `ime` | `u64 node_id`, `u8 phase`, `str text` | The user composes a word with an input method (see below): **`phase`:** `0 = start`, `1 = update`, `2 = end`, `3 = cancel` |
 | `4` | `focus` | `opt_u64 node_id` | Native focus moved to `node_id` (or blurred when `null`) |
 | `5` | `hover` | `u64 node_id`, `bool is_hovering` | Pointer entered / exited node hit area |
 | `6` | `custom_event` | `u64 node_id`, `str name`, `opt_str detail_json`, `bool is_from_user` | Everything else: `submit`, `dismiss`, `refresh`, `load`, `error`, and the events that a modifier or a custom view names. `is_from_user` says that a tap, a gesture or a key has caused it, right now |
@@ -642,6 +642,7 @@ A client MUST send exactly these messages, and an engine MUST turn them into exa
 | taps or clicks a button, or activates it with the keyboard or an assistive technology | `activate` | `click` |
 | types into a text control | `edit_control`, `is_final = false` | `input` |
 | moves the cursor or selects text in a text control, without an edit | `custom_event` `selectionchange` with `selectionStart` and `selectionEnd` | `selectionchange` |
+| composes a word with an input method (IME) | `ime`, and `edit_control` with `is_final = false` for each change of the text | `compositionstart`, `compositionupdate` for each change, and `compositionend`, which has no text after `cancel` |
 | leaves a text control after changing its text | `edit_control` with the same text, `is_final = true`, then `focus` | `change`, then `blur` |
 | presses Return in a `<TextField>` or `<SecureField>` | `edit_control` with the same text, `is_final = true`, if the text has changed since the last one, then `custom_event` `submit` | `change`, then `submit` |
 | moves a slider | `edit_control`, `is_final = false`, while the thumb moves, and `is_final = true` when it is let go | `input`, and `change` at the end |
@@ -649,8 +650,13 @@ A client MUST send exactly these messages, and an engine MUST turn them into exa
 | opens or closes a `<DisclosureGroup>` | `edit_control`, `is_final = true` | `input`, then `change` |
 | closes a sheet, cover, popover, inspector, alert, confirmation dialog or search field that a modifier has opened | `custom_event` `dismiss` on the element with the modifier | `dismiss` |
 | pulls to refresh | `custom_event` `refresh` on the element with the modifier | `refresh` |
+| presses a key of a hardware keyboard, holds it, or lets it go | `key` | `keydown`, or `keyup` when it goes up |
 
 An engine dispatches `input` only if the value differs from the last one it heard, and `change` for every `edit_control` with `is_final`. There is no `close` event. A sheet that a navigation has opened (§9.2) sends no `dismiss`: closing it goes back in the history.
+
+**Keys:** A client sends `key` before the control with the focus uses the key, and the page cannot stop it. It MUST NOT send a key that goes into a `<SecureField>` or into a control outside the page. It sends that a key goes up only if it has sent that it went down. An on-screen keyboard sends no `key`.
+
+**Composed Words:** `ime` has an empty text with `start`, the whole unfinished word with `update`, the finished word with `end`, and an empty text with `cancel`. Each comes before the `edit_control` that contains the change. A `<SecureField>` sends none.
 
 `activate`, `edit_control`, `key`, and a `custom_event` with `is_from_user` give the page a user activation, as a click does in a browser. Nothing else does. An event that reports hovering, a drag over an element, scrolling or a change of focus has `is_from_user = false`. So a modifier that sends an event by itself, such as `onAppear` or `task`, cannot open a file picker or the browser.
 
