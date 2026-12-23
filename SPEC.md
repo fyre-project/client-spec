@@ -835,12 +835,13 @@ Native UI toolkits frequently assert, trap, or exhibit undefined layout behavior
    | `<ShareLink>`, `fyre.share` | `https`, `http` |
    | An image | `https`, and `data:` with a raster image |
    | A font | `https`, and `data:` with a font |
+   | A 3D model | `https` |
 
-   - `http` counts like `https` for an image or a font if the page itself comes from `http` on the same computer, as during development.
+   - `http` counts like `https` for an image, a font or a 3D model if the page itself comes from `http` on the same computer, as during development.
    - A user name or a password MUST be refused in every address. `https://bank.example@evil.example/` leads to `evil.example`.
    - The `item` of a `<ShareLink>` is an address if it starts with a scheme of this table, `/`, `./` or `../`. Everything else is a text.
    - Every redirect MUST pass the same check before it is followed.
-   - A page MUST NOT load an image or a font from the network of the user. The client refuses `localhost`, `0.0.0.0`, `[::]`, and private, link-local and loopback IP addresses, unless the page comes from the same host. Where the system tells it, the client SHOULD also refuse a host name that leads to such an address, after a redirect, too. There is one exception: if the host of the page itself leads into the network of the user, as in a company, the page may load from other names there. It may still not load from the computer of the user, unless it comes from there.
+   - A page MUST NOT load an image, a font or a 3D model from the network of the user. The client refuses `localhost`, `0.0.0.0`, `[::]`, and private, link-local and loopback IP addresses, unless the page comes from the same host. Where the system tells it, the client SHOULD also refuse a host name that leads to such an address, after a redirect, too. There is one exception: if the host of the page itself leads into the network of the user, as in a company, the page may load from other names there. It may still not load from the computer of the user, unless it comes from there.
    - A `<NavigationLink>` to another website is not refused: it opens in the browser (§9.1).
    - Everything else is refused with `FYRE-ATTR-001`, and a deep link with `FYRE-NAV-003`: `file:`, `javascript:`, `vbscript:`, `intent:`, `data:text/html`, and an address that cannot be parsed.
    - The name of a file on disk (temporary files, caches) MUST come from the validated content or from a hash, never from an address. In the rewrite of a custom scheme (§4.4), `.` and `..` segments are refused.
@@ -1422,7 +1423,7 @@ Every conformant Fyre client MUST emit structured diagnostics (`FyreDiagnosticEv
 | **`FYRE-NAV-004`** | `warning` | `navigation` | A page asked for another website or a new window without a tap, or the first address of the app led to a site that is not one of its own (§9.1) | Open nothing; if the tab has shown no document yet, show the lifecycle `error` screen |
 | **`FYRE-CALL-001`** | `warning` | `capability` | A call was refused because its page is not one of the app's own sites, or because it needs a tap (§7.4, §8.2). Also a modifier that opens a dialog for files in an app without `fyre.filePicker` (§8.2) | Answer the call with `NotAllowedError`. The modifier does nothing |
 | **`FYRE-REG-001`** | `error` | `general` | A view, a modifier or a native function was registered after `FyreEngine.start()` (§3.5) | Change nothing. Name it, and say that it has to be registered before `start()` |
-| **`FYRE-LIFECYCLE-001`** | `warning` | `network` / `general` | Tier-2 per-origin `<head>` disk cache corrupted, oversized (`> 128 KiB`), schema mismatch, or I/O read/write failure | Discard corrupt cache entry and fall back seamlessly to Tier 3 (`bundled`) / Tier 4 (`builtIn`) |
+| **`FYRE-LIFECYCLE-001`** | `warning` | `general` | Tier-2 per-origin `<head>` disk cache corrupted, oversized (`> 128 KiB`), schema mismatch, or I/O read/write failure | Discard corrupt cache entry and fall back seamlessly to Tier 3 (`bundled`) / Tier 4 (`builtIn`) |
 | **`FYRE-FONT-001`** | `warning` | `media` | Font URL invalid/missing, download failed, payload `> 16 MiB`, or corrupt SFNT font descriptors | Emit `<FontFace>` `"error"` event; fall back to system font |
 | **`FYRE-FONT-002`** | `warning` | `media` | Platform font engine received un-decoded WOFF/WOFF2 container bytes directly | Emit `<FontFace>` `"error"` event with hint to serve SFNT (`.ttf`/`.otf`/`.ttc`) or decode in Crane |
 | **`FYRE-CONSOLE-001`** | `info`..`error` | `console` | JavaScript `console.*` / engine warning/error forwarded via `CRANE_EVENT_CONSOLE` | Route to structured diagnostics sink and DevTools console |
