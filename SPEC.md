@@ -409,15 +409,26 @@ ElementDefinitionSpec :=
   str_list                  min_attributes             // Attributes that hold the lowest value
   str_list                  max_attributes             // Attributes that hold the highest value
   str_list                  step_attributes            // Attributes that hold the distance between two values
+  u32                       state_count
+  StateAttribute[state_count] state_attributes         // Attributes that put the element into a state (see below)
+  str                       selection_start_attribute  // Where the selection of a text starts; empty if there is none
+  str                       selection_end_attribute    // Where it ends
   str                       default_aria_role          // Default ElementInternals ARIA role
   str_list                  template_slots             // Supported named slot identifiers
   bool                      context_specific_modifiers // VSS §11 context-modifier hint
   str_list                  js_properties              // Reflected JS prototype properties
   str_list                  js_methods                 // Reflected JS prototype RPC methods
   str_list                  dispatched_events          // Emitted CustomEvent names
+
+StateAttribute :=
+  u8      state  // 0=disabled, 1=required, 2=invalid, 3=checked, 4=selected, 5=multiple, 6=read_only, 7=placeholder
+  str     name
+  opt_str value  // The value that means it
 ```
 
 **Where the Value Is:** The engine knows no element by its name. `value_attributes` lists the attributes that hold the value of a control, for example `value` and `text`, or `IsChecked`. The first one that the element has counts. The engine reads the `ControlState` from it in the form of `control_state_schema`, and writes no attribute itself. `min_attributes`, `max_attributes` and `step_attributes` do the same for the range of a number, for example `min` and `lowerBound`, or `Minimum`. A page script finds the value in the property of the first one. If `value_is_secret` is true, or the element has `hidden`, no style, selector or developer tool sees its `value_attributes` ([VSS, Section 8.3](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md#83-attr-dom-attribute-substitution-vss-core)).
+
+**What Attributes Say About an Element:** `state_attributes` lists the attributes that put an element into a state. With a `value`, the attribute counts if it has this value, in upper or lower case: `IsEnabled` with `False` means disabled. Without one, it is read like every boolean attribute (VML 3.4), and `True` counts, too. A placeholder is a text and counts if it is not empty. A name can be there several times, and one that applies is enough. `disabled`, `aria-disabled` and `aria-invalid` mean the same for every element. An unknown state is refused with `CRANE_MOCK_ERR_PARSE_FAILED`.
 
 **Arguments That Take a Name:** Some modifiers read an attribute by themselves and send an event when the user changes it, such as `isPresented` of `sheet`. They need the name of the attribute, not its value. The client lists these arguments in `attribute_references`: the name of the modifier, a dot, and the label of the argument, or its index if it has none (`sheet.isPresented`, `searchable.text`, `digitalCrownRotation.0`). There the engine leaves `attr(…)` as it is written, also with a type and a fallback. A `var()` inside it is still replaced. Only the arguments of the modifier itself count, not those of a call inside them. Everywhere else it puts in the value (VSS §8.3).
 
@@ -667,7 +678,7 @@ An engine dispatches `input` only if the value differs from the last one it hear
 | Value | Kind | `FYRE_WIRE_V2` Payload |
 |---|---|---|
 | `1` | `CRANE_EVENT_RENDER_COMMIT` | `RenderCommit` |
-| `2` | `CRANE_EVENT_NAVIGATION` | `u64 tab_id`, `u8 kind (0..3)`, `str url`, `opt_str title`, `i32 entry_index`, `str entry_key`, `u8 presentation_hint (0..5)` (§9.1, §9.2) |
+| `2` | `CRANE_EVENT_NAVIGATION` | `u64 tab_id`, `u8 kind (0..3)`, `str url`, `opt_str title`, `i32 entry_index`, `str entry_key`, `u8 presentation_hint (0..5)` (§9.1, §9.2), `bool is_restored`: whether this is the page that the user has left, with the same node IDs (§4.4) |
 | `3` | `CRANE_EVENT_DIALOG_REQUEST` | `u64 id`, `u64 tab_id`, `u8 kind (0=alert,1=confirm,2=prompt)`, `str origin`, `str message`, `str default_text` |
 | `4` | `CRANE_EVENT_CONSOLE` | `u64 tab_id` (`0` if no page has caused it), `u8 level (0=debug,1=log,2=info,3=warning,4=error)`, `str message` |
 | `5` | `CRANE_EVENT_NAVIGATION_FAILURE` | `u64 tab_id`, `str url`, `str message`, `opt_i32 status_code`, `bool is_offline` |
@@ -790,12 +801,14 @@ CallResponse :=               // respond_call (§7.4)
      | `0` | The page has set it by itself. | shows it |
      | less than `local_edit_revision` | It answers an older edit. | ignores it |
      | equal to `local_edit_revision` | It answers the newest edit. | shows it, if it differs from what the user sees |
+     | greater than `local_edit_revision` | The client has built the element anew, for example after "back". | shows it, and goes on counting from that number |
 
    - Where the value is the same as what the user sees, the client MUST NOT touch the text. It changes the selection only if `acknowledged_edit_revision` is `0` and the value has positions: then the page has selected something. An answer to an edit never moves the cursor in a text that stays the same.
    - A new text without positions puts the cursor at its end, as in a browser.
    - The client MUST NOT compare texts, or use the time, to find out what a value answers. Only the number says that. A text that comes from an attribute has no number, so [VML, Section 6.3](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#63-strictly-unidirectional-presentation--control-events-no-two-way-binding) has a rule of its own for it.
    - The unfinished word that a user composes with an input method (IME) can already go to the engine in `edit_control`, between `ime` with `start` and `end`. The page then gets `input` events with `isComposing`, as in a browser. During that time, a new value waits until the word is finished. If the client sends a new edit at the end of the word, only a value with `0` is still shown then, because the engine answers the new edit.
    - A full copy of the page (`reset_document`) contains every element that the page still has under the same node ID. An engine MUST NOT use a node ID again for another element of the same tab. So such an element keeps its view, its focus, its text and its numbers. If the engine has not answered the newest edit yet, the client ignores the value in the copy and waits for the answer.
+   - When the user goes back to a page that the engine has kept (§9.1), it sends what a full copy has, in a commit of its own, and a navigation event with `is_restored`.
    - If the `root` of the copy has the same node ID as before, it is still the same page. Then the client keeps everything that belongs to the page, such as its files (§8.2), and makes no picture of it for going back. With any other `root`, the user is on a new page, even if the client was waiting for a copy.
    - The answer may have been in the commit that got lost. So the commit with the copy also has, after `reset_document`, a `set_control_state` for each control that the user has edited, with the number of the newest edit that the engine knows. The client treats it like every other answer.
 6. **Durable Unidirectional Property Sync on Retained Toolkits:**
@@ -1219,6 +1232,7 @@ Every `FyreTabSession` owns a `NavigationCoordinator` synchronized with Crane's 
    - When the user comes back, the client changes only what is different. An element is the same if it has the same kind, tag and `id` at the same place, even if its node ID is new. It keeps its view, and with it the scroll position and the keyboard.
    - After `same_document_traverse`, a script or a server often needs a moment to bring the page back. So the page that the user has left with "back" gives way at once, and the one below stays as it was until the next commit, but no longer than one second.
    - The client keeps the last **16** pages. An older one is empty until the engine sends it again.
+   - The engine keeps the last 8 pages of all tabs for ten minutes, the last 3 when memory is short, and none when it is critical. A page goes with its entry in the history. While it waits, nothing in it changes. When it comes back, its styles fit the window and the stylesheets of that moment, no element is hovered or pressed, and the same one has the focus. A page that the engine no longer has is built again, with new node IDs.
 4. **Navigation Watchdogs & Error Banner (`FYRE-NAV-001`..`003`):**
    - If a pushed navigation destination or modal sheet fails to mount within the watchdog timeout (e.g., blocked by a colliding host presentation), emit `FYRE-NAV-001`.
    - If a popped destination remains mounted after `pop` / `popToRoot`, emit `FYRE-NAV-002`.
@@ -1391,6 +1405,7 @@ Every client MUST parse and bridge all **14 standard WAI-ARIA attributes** (`rol
   - The target can be new in the same commit. The client then carries out the command once the view of the target exists.
   - `ScrollTo` for the root element moves exactly one container: the outermost one, or the largest one on the screen if several are side by side.
   - `ScrollIntoView` moves every scroll view around the element, from the outside to the inside, as in a browser.
+- **Going Back to a Position:** The client says with `is_from_user` whether the user scrolls a view right now, and names the first row of a list when it comes to rest. When a page is there again, the commit with `reset_document` ends with a `scroll_to` or a `scroll_into_view` for up to 100 scroll views. They say where the user was. A client that still has a view leaves out the command for it. If the content is too short or the row is missing, the engine repeats the command later, until the view is there, the user or the page scrolls, or the user leaves. A reload does the same. The page is built again with new node IDs, so `is_restored` is false, but the user is still on the same page. A real engine does none of this while `history.scrollRestoration` is `manual`.
 - **10,000-Row List/Table Virtualization:** On desktop, mobile, and TUI conformance classes, scrollable collections (`<List>`, `<Table>`, `<LazyVStack>`, `<LazyColumn>`, TUI lists/tables) MUST virtualize row instantiation/rendering so a **10,000-row** collection mounts or paints only visible viewport rows plus a bounded overscan window, maintaining responsive 60/120 fps scrolling and bounded memory.
 
 ### 10.5 Native OS & Display Craft Contract
