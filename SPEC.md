@@ -864,6 +864,7 @@ Native UI toolkits frequently assert, trap, or exhibit undefined layout behavior
    - The `item` of a `<ShareLink>` is an address if it starts with a scheme of this table, `/`, `./` or `../`. Everything else is a text.
    - Every redirect MUST pass the same check before it is followed.
    - A page MUST NOT load an image, a font or a 3D model from the network of the user. The client refuses `localhost`, `0.0.0.0`, `[::]`, and private, link-local and loopback IP addresses, unless the page comes from the same host. Where the system tells it, the client SHOULD also refuse a host name that leads to such an address, after a redirect, too. There is one exception: if the host of the page itself leads into the network of the user, as in a company, the page may load from other names there. It may still not load from the computer of the user, unless it comes from there.
+   - What a page has loaded MUST only be there for pages of the same origin (scheme, host and port). For every other page, the client MUST behave as if nobody had loaded it, and ask the server with all checks of this section. Otherwise a page could tell from the time that a download takes which files another site has loaded. This goes for finished files, for downloads that are still running, and for every cache in memory or on disk. What the app itself brings is there for every page.
    - A `<NavigationLink>` to another website is not refused: it opens in the browser (§9.1).
    - Everything else is refused with `FYRE-ATTR-001`, and a deep link with `FYRE-NAV-003`: `file:`, `javascript:`, `vbscript:`, `intent:`, `data:text/html`, and an address that cannot be parsed.
    - The name of a file on disk (temporary files, caches) MUST come from the validated content or from a hash, never from an address. In the rewrite of a custom scheme (§4.4), `.` and `..` segments are refused.
@@ -1169,10 +1170,10 @@ Core runtime targets (`FyreSwiftUI`, `fyre-jetpack`, `fyre-qt`, `fyre-gtk`, `fyr
 
 #### Pluggable Authenticated Resource Fetchers
 To ensure remote images and fonts inherit Crane's cookies, TLS trust store, Service Workers, and proxy settings when connected to real Crane (while working standalone via OS HTTP clients against `crane-mock`), GUI clients MUST define two injectable interfaces on `FyreEngine`:
-1. **`FyreImageResourceFetcher`:** `fetchImageData(from: url, maxBytes: Int) -> { data, mimeType?, statusCode? }`
-2. **`FyreFontResourceFetcher`:** `fetchFontData(from: url, maxBytes: Int) -> { data, mimeType?, statusCode?, eTag? }`
+1. **`FyreImageResourceFetcher`:** `fetchImageData(from: url, for: page, maxBytes: Int) -> { data, mimeType?, statusCode? }`
+2. **`FyreFontResourceFetcher`:** `fetchFontData(from: url, for: page, maxBytes: Int) -> { data, mimeType?, statusCode?, eTag? }`
 
-The page chooses the address of an image or a font. So a fetcher that works standalone MUST NOT send the host app's cookies or credentials, and MUST NOT store cookies.
+The page chooses the address of an image or a font. So a fetcher that works standalone MUST NOT send the host app's cookies or credentials, and MUST NOT store cookies. `page` is the address of the page that wants the file. A fetcher with a cache MUST keep the files of each origin apart (§5.3).
 
 ### 8.3 Reference Client Capability Support Matrix
 
@@ -1317,7 +1318,8 @@ GUI conformance classes MUST implement `FyreFontRegistry` to support both VML `<
    - Enforce a hard **16 MiB (`16,777,216` bytes)** per-font download/payload cap (`FYRE-FONT-001` if exceeded, corrupt, missing, or non-SFNT).
    - Where the native platform font engine (`CoreText`, Android `Typeface`, `QFontDatabase`) requires raw SFNT containers (`.ttf`, `.otf`, `.ttc`) and receives un-decoded WOFF (`wOFF`) or WOFF2 (`wOF2`) bytes directly, the client MUST reject the container cleanly with **`FYRE-FONT-002`** (instructing Crane / server to decode WOFF/WOFF2 to SFNT first).
 4. **Lifecycle Events & Off-UI Resource Hygiene:** Upon registering or failing a `<FontFace>` face with non-zero `node_id`, the client MUST dispatch `InputEvent.CustomEvent` (`"load"` or `"error"`) on `node_id` in the tab `tab_id`, also when its address is refused and whether or not the element has an `onload` or `onerror` attribute. A listener that a script has added is not visible to the client. Font downloads and decoding MUST run off the UI/render thread reusing a shared HTTP session (never leaking per-request `URLSession` instances), and GPU/font atlas rebuilds (such as `ImFontAtlas`) MUST execute strictly outside locked render passes (§4.3). Fonts kept on disk MUST lie in a folder that belongs to one app, like the lifecycle cache (§9.3).
-5. **TUI Skip Rule (§1.3):** Terminal clients MAY skip OS font registration (as the host terminal emulator owns typography), while preserving font weight/style attributes (`bold`, `italic`, `dim`, `underline`) in cell styling.
+5. **Fonts of Another Site:** Only pages of the same origin can use a font that a page has loaded. Where the system finds a registered font by its names in the whole process, the client MUST register it under names that no page can know. Otherwise other pages could use it, or get it in place of another font with the same names.
+6. **TUI Skip Rule (§1.3):** Terminal clients MAY skip OS font registration (as the host terminal emulator owns typography), while preserving font weight/style attributes (`bold`, `italic`, `dim`, `underline`) in cell styling.
 
 ### 10.2 Asynchronous Media (`FyreImageLoader` & `<AsyncImage>`)
 
