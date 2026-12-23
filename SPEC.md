@@ -627,6 +627,7 @@ A client MUST send exactly these messages, and an engine MUST turn them into exa
 |---|---|---|
 | taps or clicks a button, or activates it with the keyboard or an assistive technology | `activate` | `click` |
 | types into a text control | `edit_control`, `is_final = false` | `input` |
+| moves the cursor or selects text in a text control, without an edit | `custom_event` `selectionchange` with `selectionStart` and `selectionEnd` | `selectionchange` |
 | leaves a text control after changing its text | `edit_control` with the same text, `is_final = true`, then `focus` | `change`, then `blur` |
 | presses Return in a `<TextField>` or `<SecureField>` | `edit_control` with the same text, `is_final = true`, if the text has changed since the last one, then `custom_event` `submit` | `change`, then `submit` |
 | moves a slider | `edit_control`, `is_final = false`, while the thumb moves, and `is_final = true` when it is let go | `input`, and `change` at the end |
@@ -639,7 +640,7 @@ An engine dispatches `input` only if the value differs from the last one it hear
 
 `activate`, `edit_control`, `key`, and a `custom_event` with `is_from_user` give the page a user activation, as a click does in a browser. Nothing else does. An event that reports hovering, a drag over an element, scrolling or a change of focus has `is_from_user = false`. So a modifier that sends an event by itself, such as `onAppear` or `task`, cannot open a file picker or the browser.
 
-**Events From Styles:** Anyone who can write a style must not be able to press a button with it. A modifier that takes the name of an event MUST refuse the names that a client or an engine uses itself, with `FYRE-MOD-002`: `click`, `dblclick`, `contextmenu`, `input`, `beforeinput`, `change`, `submit`, `reset`, `focus`, `blur`, `focusin`, `focusout`, `dismiss`, `close`, `cancel`, `toggle`, `refresh`, `load`, `error`, `scroll`, `wheel`, `select`, `copy`, `cut`, `paste`, `drop`, and every name that starts with `key`, `mouse`, `pointer`, `touch`, `drag` or `composition`. The comparison ignores the case of ASCII letters. The default name of a modifier MUST NOT be one of these either. There are two exceptions, because the client sends these events anyway when the user does the same thing: `refresh` for `refreshable()`, and `submit` for `onSubmit()`.
+**Events From Styles:** Anyone who can write a style must not be able to press a button with it. A modifier that takes the name of an event MUST refuse the names that a client or an engine uses itself, with `FYRE-MOD-002`: `click`, `dblclick`, `contextmenu`, `input`, `beforeinput`, `change`, `submit`, `reset`, `focus`, `blur`, `focusin`, `focusout`, `dismiss`, `close`, `cancel`, `toggle`, `refresh`, `load`, `error`, `scroll`, `wheel`, `select`, `selectionchange`, `copy`, `cut`, `paste`, `drop`, and every name that starts with `key`, `mouse`, `pointer`, `touch`, `drag` or `composition`. The comparison ignores the case of ASCII letters. The default name of a modifier MUST NOT be one of these either. There are two exceptions, because the client sends these events anyway when the user does the same thing: `refresh` for `refreshable()`, and `submit` for `onSubmit()`.
 
 #### All 10 Normative Host Event Kinds (`crane_mock_event_kind`)
 
@@ -758,7 +759,8 @@ CallResponse :=               // respond_call (§7.4)
      | less than `local_edit_revision` | It answers an older edit. | ignores it |
      | equal to `local_edit_revision` | It answers the newest edit. | shows it, if it differs from what the user sees |
 
-   - Where the value is the same as what the user sees, the client MUST NOT touch the text, the cursor or the selection.
+   - Where the value is the same as what the user sees, the client MUST NOT touch the text. It changes the selection only if `acknowledged_edit_revision` is `0` and the value has positions: then the page has selected something. An answer to an edit never moves the cursor in a text that stays the same.
+   - A new text without positions puts the cursor at its end, as in a browser.
    - The client MUST NOT compare texts, or use the time, to find out what a value answers. Only the number says that. A text that comes from an attribute has no number, so [VML, Section 6.3](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#63-strictly-unidirectional-presentation--control-events-no-two-way-binding) has a rule of its own for it.
    - The unfinished word that a user composes with an input method (IME) can already go to the engine in `edit_control`, between `ime` with `start` and `end`. The page then gets `input` events with `isComposing`, as in a browser. During that time, a new value waits until the word is finished. If the client sends a new edit at the end of the word, only a value with `0` is still shown then, because the engine answers the new edit.
    - A full copy of the page (`reset_document`) contains every element that the page still has under the same node ID. An engine MUST NOT use a node ID again for another element of the same tab. So such an element keeps its view, its focus, its text and its numbers. If the engine has not answered the newest edit yet, the client ignores the value in the copy and waits for the answer.
@@ -1343,7 +1345,7 @@ Every client MUST parse and bridge all **14 standard WAI-ARIA attributes** (`rol
 - Incoming `RenderOp.SetFocus(nodeID?)` (`tag = 7`) MUST move native keyboard/accessibility focus to `nodeID` (or blur if `null`).
 - Native user focus transitions (Tab, Shift-Tab, D-pad, tap on text input) MUST emit `InputEvent.Focus(nodeID?)` (`tag = 4`).
 - Clients MUST guard synchronous focus hand-off between two inputs so an outgoing blur never overwrites an incoming focus target or causes infinite ping-pong loops.
-- `SetFocus` also moves the cursor of a screen reader to the element. The other way round, the client sends nothing when the user moves that cursor. In a browser that is no focus either, and a text field would lose the keyboard.
+- `SetFocus` also moves the cursor of a screen reader to the element. The other way round, the client sends nothing when the user moves that cursor, except the `change` event of a modifier that asks for it, such as `accessibilityFocused` in SwiftUI. In a browser that is no focus either, and a text field would lose the keyboard.
 
 #### 3. Scroll Metrics, 10k-Row Virtualization & Live `GeometrySnapshot` (`crane_geometry_*`)
 - Clients MUST keep `crane_geometry_update_scroll` and `crane_geometry_update_viewport` up to date, call `crane_geometry_remove_node` for elements that are gone, and measure elements with `crane_geometry_update_node` when the engine asks (§3.6). All of them use finite logical coordinates (pixels/points on GUI; cell coordinates on TUI).
