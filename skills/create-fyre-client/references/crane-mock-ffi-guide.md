@@ -71,9 +71,9 @@ All integers and IEEE-754 floats are **little-endian**. Zero external serializat
 
 ### `DialectManifest` & `ElementDefinitionSpec` (`SPEC.md` §3.4–§3.5)
 - **`DialectManifest`:**
-  `u32 magic` (`0x46595202`, bytes `02 52 59 46`) · `str dialect` · `str content_type` · `str vss_media_type` · `u32 element_count` · `ElementDefinitionSpec[element_count]` · `str_list modifiers` · `str_list attribute_references` · `str_list native_functions` · `str_list capability_ids`
+  `u32 magic` (`0x46595202`, bytes `02 52 59 46`) · `str dialect` · `str content_type` · `str vss_media_type` · `u32 element_count` · `ElementDefinitionSpec[element_count]` · `str_list modifiers` · `str_list attribute_references` · `str_list prepared_modifiers` · `str_list native_functions` · `str_list capability_ids`
 - **`ElementDefinitionSpec`:**
-  `str tag_name` · `str_list observed_attributes` · `bool form_associated` · `u8 control_state_schema` (`0..7`) · `str default_aria_role` · `str_list template_slots` · `bool context_specific_modifiers` · `str_list js_properties` · `str_list js_methods` · `str_list dispatched_events`
+  `str tag_name` · `str_list observed_attributes` · `bool form_associated` · `u8 control_state_schema` (`0..7`) · `str_list value_attributes` · `bool value_is_secret` · `str_list min_attributes` · `str_list max_attributes` · `str_list step_attributes` · `str default_aria_role` · `str_list template_slots` · `bool context_specific_modifiers` · `str_list js_properties` · `str_list js_methods` · `str_list dispatched_events`
 - **Status codes on `register_dialect_manifest`:** `CRANE_MOCK_ERR_PARSE_FAILED (4)` for corrupt wire/bad magic/invalid UTF-8/invalid schema tag/trailing bytes; `CRANE_MOCK_ERR_INVALID_ARGUMENT (1)` for empty/control-char `dialect`, invalid `tag_name`, or any of the **9 exact lowercase reserved envelope tags** (`vml`, `head`, `body`, `title`, `meta`, `link`, `script`, `style`, `template` — exact case-sensitive `std.mem.eql` ONLY -> `FYRE-TAG-004`; PascalCase `<Link>`, `<Title>`, and `<Template>` MUST pass!).
 - **Immutability vs. Runtime Capabilities (§3.5):** `elements`, `modifiers`, and `native_functions` are frozen at `engine.start()`; runtime capability availability (`registerCapabilityID`/`unregisterCapabilityID`) and OS permissions remain dynamically observable. Only genuinely implemented capabilities using canonical `fyre.*` IDs and §8.2 JSON schemas may be advertised.
 
@@ -83,13 +83,13 @@ All integers and IEEE-754 floats are **little-endian**. Zero external serializat
 - *(Debug builds MUST require a 256-bit random Bearer token and reject cross-origin `Origin` headers with `403`; Release builds MUST strip DevTools/MCP completely.)*
 
 ### `SubtreeNode` (Iterative Pre-Order — Zero Recursion!)
-`u64 id` · `u8 kind` (`0=document,1=element,2=text,3=comment,4=documentType,5=documentFragment,6=template`) · `str tag_name` · `str text_value` · `kv_list attributes` · `ControlState control_state` · `u32 interaction_states` · `opt_str_list resolved_style_statements` · `u32 child_count`, followed by `child_count` child subtrees in pre-order.
+`u64 id` · `u8 kind` (`0=document,1=element,2=text,3=comment,4=documentType,5=documentFragment,6=template`) · `str tag_name` · `str text_value` · `kv_list attributes` · `ControlState control_state` · `u32 interaction_states` · `opt_str_list resolved_style_statements` · `u8 prepared_modifiers` · `u32 child_count`, followed by `child_count` child subtrees in pre-order.
 
 Always encode and decode `SubtreeNode` using an explicit heap stack so **2,000-deep trees** never overflow the call stack!
 
-### `RenderCommit` & `RenderOp` (`tag: u8`, `0..12`)
+### `RenderCommit` & `RenderOp` (`tag: u8`, `0..13`)
 - **`RenderCommit`:** `u32 magic` (`0x46595202`, bytes `02 52 59 46`) · `u64 tab_id` · `u64 sequence` · `u64 timestamp_ns` · `opt_str animation` · `str_list style_table` · `u32 op_count` · `RenderOp[op_count]`
-- **`RenderOp` (`0..12`):** `0=reset_document(str url, opt_str title, bool clears_saved_templates, u32 count, LifecycleTemplate[count], SubtreeNode)` · `1=insert_subtree(u64 parent, opt_u64 prev_sib, SubtreeNode)` · `2=remove_node(u64)` · `3=set_attribute(u64, str, str)` · `4=remove_attribute(u64, str)` · `5=set_text(u64, str)` · `6=set_control_state(u64 node_id, ControlState control_state, u64 acknowledged_edit_revision)` · `7=set_focus(opt_u64)` · `8=set_interaction_states(u64, u32)` · `9=scroll_to(u64, f64 x, f64 y, bool anim)` · `10=scroll_into_view(u64, u8 anchor, bool anim)` · `11=set_resolved_styles(u64, opt_str_list)` · `12=set_interned_styles(u64, u32 count, u32[count])`.
+- **`RenderOp` (`0..13`):** `0=reset_document(str url, opt_str title, bool is_from_cache, bool clears_saved_templates, u32 count, LifecycleTemplate[count], SubtreeNode)` · `1=insert_subtree(u64 parent, opt_u64 prev_sib, SubtreeNode)` · `2=remove_node(u64)` · `3=set_attribute(u64, str, str)` · `4=remove_attribute(u64, str)` · `5=set_text(u64, str)` · `6=set_control_state(u64 node_id, ControlState control_state, u64 acknowledged_edit_revision)` · `7=set_focus(opt_u64)` · `8=set_interaction_states(u64, u32)` · `9=scroll_to(u64, f64 x, f64 y, bool anim)` · `10=scroll_into_view(u64, u8 anchor, bool anim)` · `11=set_resolved_styles(u64, opt_str_list)` · `12=set_interned_styles(u64, u32 count, u32[count])` · `13=set_prepared_modifiers(u64, u8)`.
 
 ### `InputEvent` (`tag: u8`, `0..6` ONLY — Strictly Unidirectional!)
 - `0 = activate`: `{ node_id: u64 }`
