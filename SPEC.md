@@ -861,9 +861,9 @@ Native UI toolkits frequently assert, trap, or exhibit undefined layout behavior
 What a user types into a `<SecureField>` stays between the field and the script of the page:
 
 1. It travels only in the `ControlState` of `edit_control` and `set_control_state`. As in a browser, it never becomes the `value` attribute.
-2. The client and the engine MUST leave it out of diagnostics, logs, the DevTools, the MCP server and saved state. A tree that they show to somebody has `•••` in its place, whatever its length.
+2. The client and the engine MUST leave it out of diagnostics, logs, the DevTools, the MCP server and saved state. A tree that they show to somebody has `•••` in its place, whatever its length. The same holds for a `nonce`, for the `content` of a `<meta>`, and for the `value` and `text` of an element with the `hidden` attribute.
 3. Neither `attr()` nor a selector sees it ([VSS, Section 8.3](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md#83-attr-dom-attribute-substitution-vss-core)).
-4. The client lets go of the text when another page covers the page (§9.1), and when the field goes. After "back", the field has the text that the engine sends.
+4. The client lets go of the text when another page covers the page (§9.1), and when the field goes. The covered page shows as many dots as before. After "back", the field has the text that the engine sends.
 
 ---
 
@@ -1225,9 +1225,9 @@ Per [VML §5.4](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#54-fo
 1. **Tier 1 (`liveRemoteHead` — Strictly Per-Origin In-Memory Map):** The `templates` of the most recent `reset_document` whose `url` has the canonical `origin` (§4.2), in the current process session. No other message says whose templates they are. MUST be keyed by canonical origin (never a single tab-global unkeyed slot that leaks across origin transitions).
 2. **Tier 2 (`persistedRemoteHead` — Per-Origin Disk Cache):**
    - Only the templates of the app's own sites (§9.1) are saved, because no other site is shown.
-   - A saved template counts for **30 days** after its site has last sent it (`updatedAt`). After that, Tiers 3 and 4 count. So a template that somebody has smuggled into a page does not stay forever, even if the site never sends templates itself.
+   - A saved template counts for **30 days** after its site has last sent it (`updatedAt`), also in Tier 1. After that, Tiers 3 and 4 count. Each template has a date of its own: a site that sends only one of them does not renew the others. So a template that somebody has smuggled into a page does not stay forever, even if the site never sends templates itself.
    - Persisted per canonical origin (`scheme://host[:port]`) using a deterministic **SHA-256** hex filename hash inside the app's cache/application-support directory.
-   - JSON envelope MUST carry `schemaVersion = 1`, `origin`, `updatedAt`, and serialized `<head>` lifecycle templates (`launch`, `connecting`, `disconnected`, `error`).
+   - JSON envelope MUST carry `schemaVersion = 1`, `origin`, the serialized `<head>` lifecycle templates (`launch`, `connecting`, `disconnected`, `error`), and an `updatedAt` for each of them.
    - Hard disk budgets: **`<= 128 KiB` (`131,072` bytes) per origin** and **`<= 32` origins LRU** (evicting least-recently-used origins atomically, but never the site of the first address that the app opens).
    - The cache folder MUST belong to one app. Where the platform does not separate apps, its path MUST contain an identifier of the app, such as the bundle identifier.
    - **Asynchronous Off-UI-Thread I/O:** Tier-2 disk reads and writes MUST execute asynchronously off the UI/render thread (§4.3) so writing updated `<head>` caches never causes 60/120 fps frame hitches.
