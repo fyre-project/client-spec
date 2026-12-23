@@ -1115,7 +1115,7 @@ A page never learns where a file is, because the path can contain names of peopl
 { "id": "k3v9x1", "name": "draft.pdf", "type": "application/pdf", "size": 48213 }
 ```
 
-- `id` is random. It works only for the page that got it, and only while this page is there. Then the client lets go of the file.
+- `id` is random. It works only for the page that got it, and only for as long as the user can come back to this page (§9.1). Then the client lets go of the file.
 - `name` is the last part of the path, `type` the MIME type or `""`, and `size` the number of bytes.
 - File records come from `fyre.filePicker`, and in the event of a modifier that takes a drop, a paste or a chosen file (in SwiftUI `onDrop`, `dropDestination`, `onInsert`, `pasteDestination`, `onPasteCommand`, `importsItemProviders`, `importableFromServices`, `<PasteButton>` and `fileImporter`). Its `detail` is `{"files": [file record], "text": string[]}`, plus what the modifier adds, such as the place of the drop. A folder is not a file, so the client leaves it out.
 - What a page offers to a drag, the clipboard or a service of the system is a text, a web address or an image of the app, and never a file of the user.
