@@ -22,7 +22,7 @@ The Fyre clients prove distinct Conformance Classes (`SPEC.md` §1.2) and implem
 - **Layer 2 Runtime Patterns:**
   - Single normalized dialect `jetpack` (`text/jetpack+vml`, `text/jetpack+vss`, `<!doctype jetpack+vml>`) rendering via Jetpack Compose Material 3.
   - VSS §11 separation: extracts Material 3 text/container properties (`fontSize`, `fontWeight`, `containerColor`, `tonalElevation`) alongside ordered Compose `Modifier` chains (`fillMaxWidth()`, `padding()`, `clip()`, `shadow()`, `background()`).
-  - Rich `<Text>` via `AnnotatedString`, `FyreFontRegistry` (`Typeface.createFromFile` from raw `font_bytes`), `FyreImageLoader` (`inJustDecodeBounds` pre-decode cap), canonical-origin 4-tier `<head>` lifecycle cache (SHA-256 disk JSON), 16-entry frozen snapshot LRU, and full 25-code `FYRE-*` catalog.
+  - Rich `<Text>` via `AnnotatedString`, `FyreFontRegistry` (`Typeface.createFromFile` from raw `font_bytes`), `FyreImageLoader` (`inJustDecodeBounds` pre-decode cap), canonical-origin 4-tier `<head>` lifecycle cache (SHA-256 disk JSON), 16-entry frozen snapshot LRU, and full 27-code `FYRE-*` catalog.
   - Coroutine-driven declarative motion (`<AnimatedBox>`, `<KeyframeAnimator>`, `<PhaseAnimator>`, `<AnimatedCounter>`, `<AnimatedVisibility>`, `<Crossfade>`).
   - Separate Wear OS module (`:app-wear`) + Leanback TV launcher activity & `320×180` TV banner.
 - **Layer 3 Privacy-Isolated Opt-In Modules:** `:fyre-location`, `:fyre-motion`, `:fyre-notifications` — verified via `aapt2 dump permissions` Release audit so core AAR/starter APK merges zero dangerous permissions.

@@ -35,7 +35,7 @@ Key invariants:
     - **Boot-Frozen Custom Element Manifest:** `crane_mock_host_register_dialect_manifest` (JNI: `nativeHostRegisterDialectManifest`).
     - **Calls From a Page (`SPEC.md` §7.4):** `respond_call`, `emit_call`, `set_call_hook`, `register_capability_id`, `unregister_capability_id` (JNI: `nativeHostRespondCall`, `nativeHostEmitCall`, `nativeHostSetCallHook`).
     - **DevTools / MCP Lifecycle:** `crane_mock_host_start_devtools`, `crane_mock_host_stop_devtools` (JNI: `nativeHostStartDevtools`, `nativeHostStopDevtools`).
-    - Tabs, input, dialogs, emissions & environment: `set_input_hook`, `set_dialog_hook`, `set_profile_hook`, `set_sites`, `create_tab`, `close_tab`, `navigate`, `reload`, `go_history`, `request_resync`, `dispatch_input`, `respond_dialog`, `load_vml`, `load_vml_ex`, `allocate_node_ids`, `emit_ops`, `emit_commit`, `emit_navigation`, `emit_navigation_failure`, `emit_dialog`, `emit_console`, `emit_font_face`, `emit_open_url`, `emit_measure`, `simulate_connection_state`, `set_client_profile`, `set_dialect_capabilities`, `set_simulated_offline`, `is_simulated_offline`, `set_network_reachability`, `set_visibility`, `set_viewport`, `set_css_env`, `notify_layout_updated`, `notify_memory_pressure`, `flush_storage`, `query` (`1..15`, including `CRANE_QUERY_DIALECT_MANIFEST = 14` and `CRANE_QUERY_DEVTOOLS_INFO = 15`).
+    - Tabs, input, dialogs, emissions & environment: `set_input_hook`, `set_dialog_hook`, `set_profile_hook`, `set_sites`, `create_tab`, `close_tab`, `navigate`, `reload`, `retry`, `go_history`, `request_resync`, `dispatch_input`, `respond_dialog`, `load_vml`, `load_vml_ex`, `allocate_node_ids`, `emit_ops`, `emit_commit`, `emit_navigation`, `emit_navigation_failure`, `emit_dialog`, `emit_console`, `emit_font_face`, `emit_open_url`, `emit_measure`, `simulate_connection_state`, `set_client_profile`, `set_dialect_capabilities`, `set_simulated_offline`, `is_simulated_offline`, `set_network_reachability`, `set_visibility`, `set_viewport`, `set_css_env`, `notify_layout_updated`, `notify_memory_pressure`, `flush_storage`, `query` (`1..15`, including `CRANE_QUERY_DIALECT_MANIFEST = 14` and `CRANE_QUERY_DEVTOOLS_INFO = 15`).
 
 ---
 
@@ -71,9 +71,9 @@ All integers and IEEE-754 floats are **little-endian**. Zero external serializat
 
 ### `DialectManifest` & `ElementDefinitionSpec` (`SPEC.md` §3.4–§3.5)
 - **`DialectManifest`:**
-  `u32 magic` (`0x46595202`, bytes `02 52 59 46`) · `str dialect` · `str content_type` · `str vss_media_type` · `u32 element_count` · `ElementDefinitionSpec[element_count]` · `str_list modifiers` · `str_list attribute_references` · `str_list prepared_modifiers` · `str_list native_functions` · `str_list capability_ids`
+  `u32 magic` (`0x46595202`, bytes `02 52 59 46`) · `str dialect` · `str content_type` · `str vss_media_type` · `u32 element_count` · `ElementDefinitionSpec[element_count]` · `str_list modifiers` · `str_list attribute_references` · `str_list prepared_modifiers` · `str_list file_modifiers` · `str_list native_functions` · `str_list capability_ids` · `kv_list validation_messages`
 - **`ElementDefinitionSpec`:**
-  `str tag_name` · `str_list observed_attributes` · `bool form_associated` · `u8 control_state_schema` (`0..7`) · `str_list value_attributes` · `bool value_is_secret` · `str_list min_attributes` · `str_list max_attributes` · `str_list step_attributes` · `str default_aria_role` · `str_list template_slots` · `bool context_specific_modifiers` · `str_list js_properties` · `str_list js_methods` · `str_list dispatched_events`
+  `str tag_name` · `str_list observed_attributes` · `u8 form_role` (`0=none,1=form,2=control,3=button`) · `u8 control_state_schema` (`0..7`) · `str_list value_attributes` · `str_list presence_attributes` · `opt_str default_value` · `bool value_is_secret` · `str_list min_attributes` · `str_list max_attributes` · `str_list step_attributes` · `u32 state_count` · `StateAttribute[state_count] state_attributes` (`u8 state`, `str name`, `opt_str value`) · `str selection_start_attribute` · `str selection_end_attribute` · `str default_aria_role` · `str_list template_slots` · `bool context_specific_modifiers` · `str_list js_properties` · `str_list js_methods` · `str_list dispatched_events`
 - **Status codes on `register_dialect_manifest`:** `CRANE_MOCK_ERR_PARSE_FAILED (4)` for corrupt wire/bad magic/invalid UTF-8/invalid schema tag/trailing bytes; `CRANE_MOCK_ERR_INVALID_ARGUMENT (1)` for empty/control-char `dialect`, invalid `tag_name`, or any of the **9 exact lowercase reserved envelope tags** (`vml`, `head`, `body`, `title`, `meta`, `link`, `script`, `style`, `template` — exact case-sensitive `std.mem.eql` ONLY -> `FYRE-TAG-004`; PascalCase `<Link>`, `<Title>`, and `<Template>` MUST pass!).
 - **Immutability vs. Runtime Capabilities (§3.5):** `elements`, `modifiers`, and `native_functions` are frozen at `engine.start()`; runtime capability availability (`registerCapabilityID`/`unregisterCapabilityID`) and OS permissions remain dynamically observable. Only genuinely implemented capabilities using canonical `fyre.*` IDs and §8.2 JSON schemas may be advertised.
 
@@ -104,10 +104,10 @@ Always encode and decode `SubtreeNode` using an explicit heap stack so **2,000-d
 ### Physical `CSSEnv` (`crane_mock_host_set_css_env`)
 `f64 safe_area_top` · `f64 safe_area_right` · `f64 safe_area_bottom` · `f64 safe_area_left` · `f64 keyboard_height` *(CSS Environment Variables Level 1 physical insets, RTL-safe)*.
 
-### Event Payloads (`crane_mock_event_kind` `1..12`)
+### Event Payloads (`crane_mock_event_kind` `1..14`)
 - `1 (RENDER_COMMIT)` → `RenderCommit`
-- `2 (NAVIGATION)` → `u64 tab_id`, `u8 kind (0..3)`, `str url`, `opt_str title`, `i32 entry_index`, `str entry_key`, `u8 presentation_hint (0..5)`
-- `3 (DIALOG_REQUEST)` → `u64 id`, `u64 tab_id`, `u8 kind (0=alert,1=confirm,2=prompt)`, `str origin`, `str message`, `str default_text`
+- `2 (NAVIGATION)` → `u64 tab_id`, `u8 kind (0..3)`, `str url`, `opt_str title`, `i32 entry_index`, `str entry_key`, `u8 presentation_hint (0..5)`, `bool is_restored`
+- `3 (DIALOG_REQUEST)` → `u64 id`, `u64 tab_id`, `u8 kind (0=alert,1=confirm,2=prompt,3=beforeunload,4=send a form again)`, `str origin`, `str message`, `str default_text`
 - `4 (CONSOLE)` → `u64 tab_id` (`0` if no page has caused it), `u8 level (0=debug..4=error)`, `str message`
 - `5 (NAVIGATION_FAILURE)` → `u64 tab_id`, `str url`, `str message`, `opt_i32 status_code`, `bool is_offline`
 - `6 (CONNECTION_STATE)` → `u8 tag (0=launch,1=connecting,2=connected,3=disconnected(opt_str),4=error(NavigationFailure))`
@@ -117,6 +117,8 @@ Always encode and decode `SubtreeNode` using an explicit heap stack so **2,000-d
 - `10 (MEASURE)` → `u64 tab_id`, `u8 mode (0=stop,1=once,2=until stopped)`
 - `11 (REQUEST_CANCELLED)` → `u64 tab_id`, `u8 kind (0=dialog,1=call)`, `u64 id`
 - `12 (HOVER)` → `u64 tab_id`, `bool is_wanted`
+- `13 (INVALID_CONTROLS)` → `u64 tab_id`, `u32 count`, `count` × (`u64 node_id`, `str message`)
+- `14 (DISMISS)` → `u64 tab_id`, `u64 node_id`, `opt_str return_value`
 
 ### Safety Tip for DAG Inputs in Host Languages
 If a host language allows constructing shared-reference DAG `SubtreeNode`s in memory (e.g., 32-level binary DAG tests), run an iterative `seenIDs` check before encoding to `FYRE_WIRE_V2` so duplicate-ID DAGs are rejected in O(N) without exponential expansion (`FYRE-BRIDGE-001`).
