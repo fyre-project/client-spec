@@ -104,7 +104,7 @@ Always encode and decode `SubtreeNode` using an explicit heap stack so **2,000-d
 ### Physical `CSSEnv` (`crane_mock_host_set_css_env`)
 `f64 safe_area_top` · `f64 safe_area_right` · `f64 safe_area_bottom` · `f64 safe_area_left` · `f64 keyboard_height` *(CSS Environment Variables Level 1 physical insets, RTL-safe)*.
 
-### Event Payloads (`crane_mock_event_kind` `1..14`)
+### Event Payloads (`crane_mock_event_kind` `1..16`)
 - `1 (RENDER_COMMIT)` → `RenderCommit`
 - `2 (NAVIGATION)` → `u64 tab_id`, `u8 kind (0..3)`, `str url`, `opt_str title`, `i32 entry_index`, `str entry_key`, `u8 presentation_hint (0..5)`, `bool is_restored`
 - `3 (DIALOG_REQUEST)` → `u64 id`, `u64 tab_id`, `u8 kind (0=alert,1=confirm,2=prompt,3=beforeunload,4=send a form again)`, `str origin`, `str message`, `str default_text`
@@ -119,6 +119,8 @@ Always encode and decode `SubtreeNode` using an explicit heap stack so **2,000-d
 - `12 (HOVER)` → `u64 tab_id`, `bool is_wanted`
 - `13 (INVALID_CONTROLS)` → `u64 tab_id`, `u32 count`, `count` × (`u64 node_id`, `str message`)
 - `14 (DISMISS)` → `u64 tab_id`, `u64 node_id`, `opt_str return_value`
+- `15 (BEFOREUNLOAD)` → `u64 tab_id`, `i32 entry_index` (`-1` if no page can ask before the user leaves it)
+- `16 (TAB_DESTROYED)` → `u64 tab_id`
 
 ### Safety Tip for DAG Inputs in Host Languages
 If a host language allows constructing shared-reference DAG `SubtreeNode`s in memory (e.g., 32-level binary DAG tests), run an iterative `seenIDs` check before encoding to `FYRE_WIRE_V2` so duplicate-ID DAGs are rejected in O(N) without exponential expansion (`FYRE-BRIDGE-001`).
