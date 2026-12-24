@@ -107,7 +107,7 @@ Always encode and decode `SubtreeNode` using an explicit heap stack so **2,000-d
 ### Event Payloads (`crane_mock_event_kind` `1..14`)
 - `1 (RENDER_COMMIT)` → `RenderCommit`
 - `2 (NAVIGATION)` → `u64 tab_id`, `u8 kind (0..3)`, `str url`, `opt_str title`, `i32 entry_index`, `str entry_key`, `u8 presentation_hint (0..5)`, `bool is_restored`
-- `3 (DIALOG_REQUEST)` → `u64 id`, `u64 tab_id`, `u8 kind (0=alert,1=confirm,2=prompt,3=send a form again)`, `str origin`, `str message`, `str default_text`
+- `3 (DIALOG_REQUEST)` → `u64 id`, `u64 tab_id`, `u8 kind (0=alert,1=confirm,2=prompt,3=beforeunload,4=send a form again)`, `str origin`, `str message`, `str default_text`
 - `4 (CONSOLE)` → `u64 tab_id` (`0` if no page has caused it), `u8 level (0=debug..4=error)`, `str message`
 - `5 (NAVIGATION_FAILURE)` → `u64 tab_id`, `str url`, `str message`, `opt_i32 status_code`, `bool is_offline`
 - `6 (CONNECTION_STATE)` → `u8 tag (0=launch,1=connecting,2=connected,3=disconnected(opt_str),4=error(NavigationFailure))`

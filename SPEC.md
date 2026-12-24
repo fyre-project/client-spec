@@ -678,18 +678,22 @@ A client MUST send exactly these messages, and an engine MUST turn them into exa
 | moves the cursor or selects text in a text control, without an edit | `custom_event` `selectionchange` with `selectionStart` and `selectionEnd` | `selectionchange` |
 | composes a word with an input method (IME) | `ime`, and `edit_control` with `is_final = false` for each change of the text | `compositionstart`, `compositionupdate` for each change, and `compositionend`, which has no text after `cancel` |
 | leaves a text control after changing its text | `edit_control` with the same text, `is_final = true`, then `focus` | `change`, then `blur` |
-| presses Return in a `<TextField>` or `<SecureField>` | `edit_control` with the same text, `is_final = true`, if the text has changed since the last one, then `custom_event` `submit` | `change`, then `submit`. In a form, the engine decides what follows (§4.5) |
+| presses Return in a `<TextField>` or `<SecureField>` | `edit_control` with the same text, `is_final = true`, if the text has changed since the last one, then `custom_event` `submit` | `change`, then `submit`. Without a `key` before it, also `keydown` and `keyup` (see "Return" below). In a form, the engine decides what follows (§4.5) |
 | moves a slider | `edit_control`, `is_final = false`, while the thumb moves, and `is_final = true` when it is let go | `input`, and `change` at the end |
 | switches a toggle, steps a stepper, or picks a row, a tab, a date or a color | `edit_control`, `is_final = true`. Several rows are in the order of the list, and several days in that of the calendar | `input`, then `change` |
 | chooses files in a dialog of `file_modifiers` (§3.4) | `custom_event` with the name in the modifier, and the files in `detail` (§8.2) | In a form, `input` and `change` (§4.5). Then the event of the modifier |
 | opens or closes a `<DisclosureGroup>` | `edit_control`, `is_final = true` | `input`, then `change` |
-| closes a sheet, cover, popover, inspector, alert, confirmation dialog or search field that a modifier has opened | `custom_event` `dismiss` on the element with the modifier | `dismiss` |
+| closes a sheet, cover, popover, inspector, alert, confirmation dialog, file dialog, search field or any other view that a modifier has opened | `custom_event` `dismiss` on the element with the modifier | `dismiss` |
 | pulls to refresh | `custom_event` `refresh` on the element with the modifier | `refresh` |
 | presses a key of a hardware keyboard, holds it, or lets it go | `key` | `keydown`, or `keyup` when it goes up |
 
 An engine dispatches `input` only if the value differs from the last one it heard, and `change` for every `edit_control` with `is_final`. There is no `close` event. A sheet that a navigation has opened (§9.2) sends no `dismiss`: closing it goes back in the history.
 
-**Keys:** A client sends `key` before the control with the focus uses the key, and the page cannot stop it. It MUST NOT send a key that goes into a `<SecureField>` or into a control outside the page. It sends that a key goes up only if it has sent that it went down. An on-screen keyboard sends no `key`.
+**`dismiss`:** Its `detail` is `{"attribute": string, "value": false, "returnValue"?: string}`. `attribute` is the one that the modifier names, such as `showSheet`, and `value` is what it should say now. A search field sends `{}`, because no attribute opens it. `returnValue` is there if a form with `method="dialog"` has closed it, and its submit button has a `value` (§4.5).
+
+**Keys:** A client sends `key` before the control with the focus uses the key, and the page cannot stop it. It MUST NOT send a key that goes into a `<SecureField>` or into a control outside the page. It sends that a key goes up only if it has sent that it went down. An on-screen keyboard sends no `key`. Return has a rule of its own.
+
+**Return:** Many pages listen for the Return key. So they hear it from every keyboard, and can stop it, as in a browser on a phone. If `submit` comes from a control in which no `key` with `Enter` has gone down since its last `submit`, the user has pressed Return on an on-screen keyboard or in a `<SecureField>`. The engine then gives the page a `keydown` with `key = "Enter"` and `code = "Enter"` before anything follows from the `submit`, and a `keyup` after it. The client sends nothing more for that. If the page cancels the `keydown` of a Return, from whatever keyboard, the engine ignores the `submit`, with and without a form. Only the `keyup` follows.
 
 **Composed Words:** `ime` has an empty text with `start`, the whole unfinished word with `update`, the finished word with `end`, and an empty text with `cancel`. Each comes before the `edit_control` that contains the change. If the user leaves the control in the middle of a word, the client sends `end` with the word as the user sees it, and then an `edit_control` with `is_final = true` that contains it. A `<SecureField>` sends none.
 
@@ -703,9 +707,9 @@ An engine dispatches `input` only if the value differs from the last one it hear
 |---|---|---|
 | `1` | `CRANE_EVENT_RENDER_COMMIT` | `RenderCommit` |
 | `2` | `CRANE_EVENT_NAVIGATION` | `u64 tab_id`, `u8 kind (0..3)`, `str url`, `opt_str title`, `i32 entry_index`, `str entry_key`, `u8 presentation_hint (0..5)` (§9.1, §9.2), `bool is_restored`: whether this is the page that the user has left, with the same node IDs (§4.4) |
-| `3` | `CRANE_EVENT_DIALOG_REQUEST` | `u64 id`, `u64 tab_id`, `u8 kind (0=alert,1=confirm,2=prompt,3=send a form again)`, `str origin`, `str message`, `str default_text` (§9.2) |
+| `3` | `CRANE_EVENT_DIALOG_REQUEST` | `u64 id`, `u64 tab_id`, `u8 kind (0=alert,1=confirm,2=prompt,3=beforeunload,4=send a form again)`, `str origin`, `str message`, `str default_text` (§9.2) |
 | `4` | `CRANE_EVENT_CONSOLE` | `u64 tab_id` (`0` if no page has caused it), `u8 level (0=debug,1=log,2=info,3=warning,4=error)`, `str message` |
-| `5` | `CRANE_EVENT_NAVIGATION_FAILURE` | `u64 tab_id`, `str url`, `str message`, `opt_i32 status_code`, `bool is_offline` |
+| `5` | `CRANE_EVENT_NAVIGATION_FAILURE` | `u64 tab_id`, `str url`, `str message`, `opt_i32 status_code`, `bool is_offline` (§9.1) |
 | `6` | `CRANE_EVENT_CONNECTION_STATE` | `u8 tag (0=launch,1=connecting,2=connected,3=disconnected(opt_str),4=error(NavigationFailure))` |
 | `7` | `CRANE_EVENT_FONT_FACE` | `u64 tab_id`, `u64 node_id`, `str family`, `u16 weight`, `u8 style (0=normal,1=italic,2=oblique)`, `u8 display (0=auto,1=block,2=swap,3=fallback,4=optional)`, `opt_str src_url`, `opt_bytes font_bytes` *(raw SFNT binary bytes — NEVER base64 or UTF-8 string)*. `node_id` is the `<FontFace>`, or `0` for `@font-face`. `src_url` is the full address, or null if there is none or it is not valid. `family` is empty if the page has written none. Without one of the two, the client sends `error` to the element. The event comes after the commit that adds the element, and after each one that changes its `family`, `src`, `weight`, `fontStyle` or `display` (see below) |
 | `8` | `CRANE_EVENT_OPEN_URL` | `u64 tab_id`, `str url`, `u8 target (0=browser,1=new window)`, `bool has_user_activation` (§9.1) |
@@ -903,7 +907,7 @@ The `ControlState` has the text that stands in the field. What a script and the 
 A client sends the same with and without a form (§4.2). When `submit` comes from a text control that belongs to a form, the page does not hear it. Instead, the engine submits the form implicitly from this control, as the standard says: it clicks the first submit button. Without one, it submits the form if no other field counts. So the page hears one `submit`, from the form, with the right `submitter`.
 
 - The fields that count are the text controls that are not `multiline` and do not have `hidden` themselves.
-- If the page has cancelled the `keydown` of this key, nothing happens.
+- If the page cancels the `keydown` of this key, nothing happens (§4.2).
 - If the same key also presses a button, such as one with `keyboardShortcut(.defaultAction)` in SwiftUI, the client MUST send only the `activate` of the button. Otherwise the form would be sent twice.
 - Without a form, the page hears `submit` from the control, as a `CustomEvent`. The `submit` of a form is always a `SubmitEvent`.
 
@@ -939,14 +943,14 @@ When the values of a form are checked before it is sent, or when a script calls 
 1. **Addresses:** A form can go to `https`, `http` and `mailto`, which the system opens (§9.1). With every other scheme, nothing is sent. Neither is a `post` to `http`, unless the page itself comes from `http` on the same computer (§5.3).
 2. **`get` to another website** is a link: the engine sends `CRANE_EVENT_OPEN_URL` with `target = 0` (§9.1).
 3. **`post` to another website:** The engine sends the data and looks at the answer. A redirect to one of the app's own sites navigates the tab. A redirect to another website ends in `CRANE_EVENT_OPEN_URL` with `target = 0`. But if the data has to go on with it, as with `307` and `308`, the engine sends it there itself first, and looks at that answer. A page is not shown, and nothing changes for the user.
-4. **An answer with a page** is shown, whatever its status is. An own site can answer with `422` and the same form, to say what is wrong. An error status without a page is a failure (`CRANE_EVENT_NAVIGATION_FAILURE`).
+4. **An own site** can answer with `422` and the same form, to say what is wrong: a page is shown whatever its status is (§9.1).
 5. **`target`:** `_self`, `_parent` and `_top` are the tab itself. `_blank` or any other name opens the answer as `window.open` does (§9.1), but only with `get`, and only if no control with `value_is_secret` is part of the data. Otherwise, the answer comes in the same tab, because a new window only gets an address.
 
 Whenever the engine does not do what the page has asked for, it says why with `CRANE_EVENT_CONSOLE`, as an error.
 
 #### Never Twice Without Asking
 
-An engine MUST NOT send a `post` a second time without asking the user, because an order could then happen twice. It asks with `CRANE_EVENT_DIALOG_REQUEST` and `kind = 3` (§9.2):
+An engine MUST NOT send a `post` a second time without asking the user, because an order could then happen twice. It asks with `CRANE_EVENT_DIALOG_REQUEST` and `kind = 4` (§9.2):
 
 - when the user or a script reloads a page that came from a `post`,
 - when the user presses "Retry" after such a navigation has failed: `retry(tabID, true)`,
@@ -956,7 +960,7 @@ If the user says no, everything stays as it is. After "back", the engine then se
 
 #### `method="dialog"`
 
-The engine checks the values, the page hears `submit`, and the engine sends `CRANE_EVENT_DISMISS`. The client closes the innermost sheet, cover, popover, inspector, alert or confirmation dialog around the form, as if the user had closed it. It does so even where the user cannot, as with `interactiveDismissDisabled()` in SwiftUI. It sends `dismiss` with `is_from_user = false`, and with `{"returnValue": string}` in `detail` if there is a `return_value`. As always, it changes no attribute itself.
+The engine checks the values, the page hears `submit`, and the engine sends `CRANE_EVENT_DISMISS`. The client closes the innermost sheet, cover, popover, inspector, alert or confirmation dialog around the form, as if the user had closed it. It does so even where the user cannot, as with `interactiveDismissDisabled()` in SwiftUI. It sends `dismiss` with `is_from_user = false`, and puts the `return_value` into `detail`, if there is one (§4.2). As always, it changes no attribute itself.
 
 - If it has closed in the meantime, as an alert does after every tap, the client does nothing.
 - If a navigation has opened the sheet or the cover (§9.2), closing it goes back in the history, as always. Then nobody hears the `return_value`.
@@ -1381,6 +1385,7 @@ Every `FyreTabSession` owns a `NavigationCoordinator` synchronized with Crane's 
 4. **Navigation Watchdogs & Error Banner (`FYRE-NAV-001`..`003`):**
    - If a pushed navigation destination or modal sheet fails to mount within the watchdog timeout (e.g., blocked by a colliding host presentation), emit `FYRE-NAV-001`.
    - If a popped destination remains mounted after `pop` / `popToRoot`, emit `FYRE-NAV-002`.
+   - The engine shows a page whatever its status is, as a browser does. So a server can say in its own words that something is not there (`404`) or that a value is wrong (`422`). An error status without a page is a failure (`CRANE_EVENT_NAVIGATION_FAILURE`). An answer that is not VML, such as the HTML page of a proxy, counts as one without a page.
    - When a navigation fails while a healthy `<body>` is already visible (`CRANE_EVENT_NAVIGATION_FAILURE`), surface a non-blocking error banner (with Retry, which calls `retry(tabID, true)`, and Dismiss) and emit `FYRE-NAV-003` instead of destroying the user's current screen. If the client has already gone back when the engine reports the failure, it MUST show the pages, the sheet or the cover again that the user had left, usable as before, with the banner.
 5. **The App's Own Sites:**
    - An app has a list of **own sites**: the origin (scheme, host and port) of the first address that it opens, and every origin that its developer adds. An app that can start with any of its sites, for example in a restored window, MUST add all of them. An own site MUST be `https`. `http` counts only for `localhost`, `127.0.0.1` and `[::1]`.
@@ -1413,9 +1418,9 @@ Every `FyreTabSession` owns a `NavigationCoordinator` synchronized with Crane's 
    - `4 = full_screen_cover` (present destination in an opaque full-screen cover distinct from `sheet`; dismissing syncs back to history)
    - `5 = pop_to_root` (unwind stack to root entry)
 2. **FIFO Pending Dialog Queue (`alert`, `confirm`, `prompt`, and "Send again?"):**
-   - Incoming `CRANE_EVENT_DIALOG_REQUEST` payloads (`kind: 0=alert, 1=confirm, 2=prompt, 3=send a form again`) MUST be enqueued in a strict FIFO `pendingDialogs` queue keyed by `requestID: u64`.
+   - Incoming `CRANE_EVENT_DIALOG_REQUEST` payloads (`kind: 0=alert, 1=confirm, 2=prompt, 4=send a form again`) MUST be enqueued in a strict FIFO `pendingDialogs` queue keyed by `requestID: u64`. `3` is `beforeunload`, which no client shows yet.
    - `origin` is the site that asks. If the app has more than one own site (§9.1), the client MUST show its host in the dialog.
-   - With `kind = 3`, `message` and `default_text` are empty, because the question does not come from the page. The client asks in its own words, in the language of the user, whether to send the data of the form a second time, and says that something can then happen twice, such as an order (§4.5). `accepted` means yes.
+   - With `kind = 4`, `message` and `default_text` are empty, because the question does not come from the page. The client asks in its own words, in the language of the user, whether to send the data of the form a second time, and says that something can then happen twice, such as an order (§4.5). `accepted` means yes.
    - A dialog MUST appear above everything that the page has open, also above a sheet, a cover or a popover that a modifier has opened.
    - Only its buttons answer a dialog. If the content that shows it closes, the client MUST NOT answer, and shows the dialog in what is left.
    - Only the head dialog is presented natively at a time. When the user confirms, cancels, or submits prompt text, the client invokes `host.respondDialog(requestID, DialogResponse{ accepted, text })`, dequeues the exact matching `requestID`, and advances to the next queued dialog.
@@ -1437,6 +1442,8 @@ Per [VML §5.4](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#54-fo
    - **Non-Destructive Merge Rule:** A page whose `<head>` omits lifecycle templates MUST NOT wipe previously cached Tier-2 templates for that origin. A page with `template="none"` on a direct child of its `<head>` (`clears_saved_templates`) removes them all, in memory and on disk. Templates of the same page are saved after that. An engine also sets `clears_saved_templates` for a page that comes with the header `Clear-Site-Data: "storage"` or `"*"`. Corrupt, oversized, or wrong-schema cache files MUST be discarded silently with `FYRE-LIFECYCLE-001` (never crashing cold start).
 3. **Tier 3 (`bundled`):** App-bundled VML file registered via `registerBundledVML(...)` / `Bundle.main` / Android `assets`, guaranteeing branded offline UX on a fresh install with zero connectivity.
 4. **Tier 4 (`builtIn`):** Minimal native toolkit fallback UI used **ONLY** when Tiers 1–3 do not supply `kind`.
+
+**When `error` Is Shown:** Only when a navigation has failed (§9.1). A page with an error status is shown itself, and the lifecycle templates in its `<head>` count like those of every other page.
 
 **Styles of a Lifecycle Template:** A template can be shown before the engine has started, when no stylesheet can be read. So the engine sends each template with its finished `resolved_styles`, and the client saves them with it. The styles in a bundled file (Tier 3) come from `style` attributes only.
 
@@ -1694,7 +1701,7 @@ Every conformant Fyre client MUST ship an automated test suite covering all **11
 5. **Adversarial VML, URL, Image & Modifier Fuzz Matrix:** Fuzz every registered modifier and `SafeAttributes` parser with `> 32 KiB` inputs, `> 128` chained modifiers, `> 64` nested parens, `> 1,024` AST nodes, `NaN`/`±Infinity`, inverted ranges, unbalanced quotes, forbidden two-way `$`-prefixed binding syntax, disallowed host-language tokens (`struct`, `func`, trailing `{}`), addresses that §5.3 does not allow, such as `file:///etc/hosts`, `javascript:alert(1)`, `intent:`, `data:text/html`, and hosts that hide behind `\`, a tab or a line break (also for a click on a `<Link>`), and `> 4,096 × 4,096` pre-decode image decompression bombs — asserting **zero crashes**, zero unbounded allocation, and expected `FYRE-MOD-*` / `FYRE-ATTR-001` diagnostics.
 6. **VSS Conformance:** External `text/<dialect>+vss` + `@import` `text/vss` + inline `<style>`, `@layer` precedence, `@media` live reactivity via `setClientProfile` (including `dynamic-type`, `theme`, `compositor`, `cols`, `rows`, and canonical `target` tokens), truthful `@supports` with real `crane_supports_probe_fn` signature probing (returning `false` for unimplemented/ghost modifiers), `&` nesting, `--*` inheritance & `var()` fallback, strictly one-way `attr()` (all 9 types), `reset;`, VSS §11 context partitioning (`FYRE-MOD-003`), and interned `style_table` diffs.
 7. **4-Tier `<head>` Lifecycle & Canonical-Origin Isolation:** Verify Tier 1 → Tier 2 → Tier 3 → Tier 4 priority, **strict canonical-origin (`scheme://host[:port]`) partitioning for BOTH Tier 1 AND Tier 2** (verifying navigating `https://a.example` → `https://b.example` never bleeds prior-origin templates), **real VML/VSS rendering of Tiers 1–3 lifecycle templates** (never discarded for hardcoded fallback cards), SHA-256 async off-UI-thread disk persistence (`schemaVersion = 1`, `<= 128 KiB`, `<= 32` origins LRU), non-destructive merge when a page omits lifecycle templates, corrupt cache recovery (`FYRE-LIFECYCLE-001`), `overlay` vs `replace` preserving `FyreNodeStore`, `<Button action="retry|reload|back">`, `<Text context="...">`, and PWA offline-connected non-interference.
-8. **Navigation, Modals, Dialogs & Deep Links:** Stack push/replace/pop/popToRoot, `goHistory` clamping (`±1024`), distinct `sheet` vs `fullScreenCover`, a covered page that keeps its scroll position, its cursor and its views, and sends nothing (`FYRE-EVT-002`), a failed "back" that brings the page before it again, FIFO `pendingDialogs` matched by `requestID`, own sites versus other websites for every row of the table in §9.1, deep-link path-traversal/scheme rejection, and 64 KiB `FyreRestorableSessionState` round-trip.
+8. **Navigation, Modals, Dialogs & Deep Links:** Stack push/replace/pop/popToRoot, `goHistory` clamping (`±1024`), distinct `sheet` vs `fullScreenCover`, a covered page that keeps its scroll position, its cursor and its views, and sends nothing (`FYRE-EVT-002`), a failed "back" that brings the page before it again, FIFO `pendingDialogs` matched by `requestID`, own sites versus other websites for every row of the table in §9.1, an error status with a page, which is shown, and one without a page, which fails, deep-link path-traversal/scheme rejection, and 64 KiB `FyreRestorableSessionState` round-trip.
 9. **16-Route Zero-Diagnostic Showcase Sweep & 10k-Row Virtualization:** Programmatically boot the full showcase controller, navigate through all 16 routes (except intentional resiliency triggers on `/resiliency`), render real frames across every route, assert **0 unexpected `FYRE-*` warnings or errors** and non-empty rendered native trees with valid `GeometrySnapshot` frames, and verify 10,000-row virtualized `<List>`/`<Table>` rendering on desktop/mobile/TUI instantiates only visible rows + overscan.
 10. **Concurrency, FFI Safety, DevTools Hardening, Race & Resource Hygiene:** Run under the host ecosystem's race/memory verification tools (`go test -race ./...`, Swift 6 strict concurrency + leak assertions, AddressSanitizer / LeakSanitizer on C++/Rust/Zig, JVM/Android coroutine leak checks), verifying zero-unwind FFI/cgo/JNI callback trampolines (`catch_unwind` / `recover()`), read/write handle lifetime locks against concurrent `destroy()` UAF, GC-cycle callback teardown on `Close()`, off-UI-thread I/O (zero `runBlocking` on Main), deterministic GPU texture / `CssProvider` / `ImFontAtlas` / `URLSession` cleanup, and DevTools/MCP loopback-only bind + 256-bit Bearer token + cross-origin `403` enforcement.
 11. **Real Multi-Frame Interactive UI Verification (MANDATORY — Anti-Hollow-Test Gate):** Drive the real native UI tree / frame loop across multiple interactive frames (NEVER asserting only `node_count > 0`, `pixels > 1000`, hidden controller fields, or a single `reconcile()` pass):
