@@ -538,7 +538,7 @@ Every Fyre client MUST expose the following six core abstractions (adapted to ho
 
 1. **`FyreEngineHost` (Layer 1 — `fyre-bridge`):**
    - Abstracts the underlying engine (`LocalVMLMockHost` in mode 0, `ProgrammaticMockHost` in mode 1, or real Crane).
-   - Required operations: `start()`, `shutdown()`, `setDelegate(...)`, `setSites(sites)`, `createTab(initialURL, profile, isScriptClosable)`, `closeTab(tabID, promptUnload)`, `navigate(tabID, url)`, `reload(tabID)`, `retry(tabID, isFromUser)`, `goHistory(tabID, delta, isLeaving)`, `requestResync(tabID)`, `dispatchInput(tabID, event)`, `respondDialog(requestID, response)`, `respondCall(callID, response)`, `respondFile(fileID, path)`, `setClientProfile(tabID, profile)`, `setDialectCapabilities(caps, probe)`, `registerDialectManifest(manifest)`, `setNetworkReachability(state)`, `setVisibility(tabID, visible)`, `setViewport(tabID, metrics)`, `setCSSEnv(tabID, env)`, `notifyLayoutUpdated(tabID)`, `notifyMemoryPressure(level)`, `flushStorage()`, `registerCapabilityID(id)`, `unregisterCapabilityID(id)`, `startDevTools(options)`, `stopDevTools()`, plus `geometrySnapshot(for: tabID)`.
+   - Required operations: `start()`, `shutdown()`, `setDelegate(...)`, `setSites(sites)`, `createTab(initialURL, profile, isScriptClosable)`, `closeTab(tabID, promptUnload)`, `navigate(tabID, url)`, `reload(tabID)`, `retry(tabID, isFromUser)`, `goHistory(tabID, delta, isLeaving)`, `requestResync(tabID)`, `dispatchInput(tabID, event)`, `respondDialog(requestID, response)`, `respondCall(callID, response)`, `respondFile(fileID, path)`, `retryFile(fileID)`, `setClientProfile(tabID, profile)`, `setDialectCapabilities(caps, probe)`, `registerDialectManifest(manifest)`, `setNetworkReachability(state)`, `setVisibility(tabID, visible)`, `setViewport(tabID, metrics)`, `setCSSEnv(tabID, env)`, `notifyLayoutUpdated(tabID)`, `notifyMemoryPressure(level)`, `flushStorage()`, `registerCapabilityID(id)`, `unregisterCapabilityID(id)`, `startDevTools(options)`, `stopDevTools()`, plus `geometrySnapshot(for: tabID)`.
 2. **`FyreEngine` (Layer 2 — Lifecycle & Shared Services):**
    - Owns one `FyreEngineHost`, one `FyreElementRegistry`, one `FyreFontRegistry` (if GUI), one `FyreImageLoader`, one `FyreLifecycleTemplateStore`, one `FyreCapabilityRegistry`, one `FyreReachabilityMonitor`, and the table of active `FyreTabSession`s.
    - Publishes the boot-frozen `DialectManifest` (`elements`, `modifiers`, `native_functions`) and `DialectCapabilities` once at `start()`; synchronizes dynamically observable capability availability (`registerCapabilityID`/`unregisterCapabilityID`) at runtime (§3.5).
@@ -974,6 +974,7 @@ An engine MUST NOT send a `post` a second time without asking the user, because 
 
 - when the user or a script reloads a page that came from a `post`,
 - when the user presses "Retry" after such a navigation has failed: `retry(tabID, true)`,
+- when the user loads a file again that such a form has asked for: `retryFile(fileID)` (§9.6),
 - when the user goes back to such a page, and the engine has neither the page (§9.1) nor its answer in the cache.
 
 If the user says no, everything stays as it is. After "back", the engine then sends `CRANE_EVENT_NAVIGATION` for the page that stays, and the client shows this page again, without a banner (§9.1). `retry(tabID, false)`, which a client calls when the network returns, never sends a `post` and never asks. If the page goes while the question is open, the engine sends `CRANE_EVENT_REQUEST_CANCELLED`. The data is only in memory, and an engine MAY drop old data when it needs too much. Then it opens the address with `get`. A window that the system restores opens the address with `get`.
@@ -1398,7 +1399,7 @@ Every `FyreTabSession` owns a `NavigationCoordinator` synchronized with Crane's 
    - `2 = same_document_replace`: `history.replaceState` — updates top history entry URL/title in place.
    - `3 = same_document_traverse`: Back/forward traversal (`popstate`) — moves cursor to matching `entry_index` / `entry_key`.
 2. **History Traversal Bounds:**
-   - `goBack()` dispatches `goHistory(-1)`; `goForward()` dispatches `goHistory(+1)`; `goHistory(delta)` MUST clamp `delta` to **`[-1024, +1024]`** (rejecting `0` as a no-op) to prevent integer overflow or pathological history walks. Its other argument, `isLeaving`, says whether the user leaves the pages after the target (§9.5).
+   - `goBack()` dispatches `goHistory(-1)`; `goForward()` dispatches `goHistory(+1)`; `goHistory(delta)` MUST clamp `delta` to **`[-1024, +1024]`** (rejecting `0` as a no-op) to prevent integer overflow or pathological history walks. Its other argument, `isLeaving`, says whether the user leaves the pages that the step goes back over (§9.5).
    - `popToRoot()` computes the exact negative delta to index `0` and unwinds the native navigation stack cleanly.
 3. **Covered Pages:**
    - A page that another page, a sheet or a cover hides stays as it is: its elements, scroll positions, cursor and running animations. Nobody can use it, and it sends no events (§5.4). It MUST NOT keep passwords or other secrets (§5.5).
@@ -1412,7 +1413,7 @@ Every `FyreTabSession` owns a `NavigationCoordinator` synchronized with Crane's 
    - If a popped destination remains mounted after `pop` / `popToRoot`, emit `FYRE-NAV-002`.
    - The engine shows a page whatever its status is, as a browser does. So a server can say in its own words that something is not there (`404`) or that a value is wrong (`422`). An error status without a page is a failure (`CRANE_EVENT_NAVIGATION_FAILURE` with this status). So is an HTML page, whatever its status is, such as the one of a proxy with `200`, because Fyre renders no HTML. An answer with another type is a file (§9.6), and leaves the page as it is. `204` and `205` change nothing at all, as in a browser. If the first address of a tab answers like that, or with a file, a retry asks for it again.
    - When a navigation fails while a healthy `<body>` is already visible (`CRANE_EVENT_NAVIGATION_FAILURE`), surface a non-blocking error banner (with Retry, which calls `retry(tabID, true)`, and Dismiss) and emit `FYRE-NAV-003` instead of destroying the user's current screen. If the client has already gone back when the engine reports the failure, it MUST show the pages, the sheet or the cover again that the user had left, usable as before, with the banner.
-   - A step through the history can also end where it has begun: because the user wants to stay (§9.5) or does not want to send a form again (§4.5), or because a script cancels the `navigate` event of the Navigation API. Then the engine sends `CRANE_EVENT_NAVIGATION` with `kind = 3` and `is_restored = false` for the page that stays, and no commit. If the client has already gone back, it MUST show this page again in the same way, without a banner.
+   - A step through the history can also end where it has begun: because the user wants to stay (§9.5) or does not want to send a form again (§4.5), because a question is still open, because the server answers with `204`, with a file (§9.6) or with a redirect to another website, or because a script cancels the `navigate` event of the Navigation API. Then the engine sends `CRANE_EVENT_NAVIGATION` with `kind = 3` and `is_restored = false` for the page that stays, and no commit. If the client has already gone back, it MUST show this page again in the same way, without a banner.
 5. **The App's Own Sites:**
    - An app has a list of **own sites**: the origin (scheme, host and port) of the first address that it opens, and every origin that its developer adds. An app that can start with any of its sites, for example in a restored window, MUST add all of them. An own site MUST be `https`. `http` counts only for `localhost`, `127.0.0.1` and `[::1]`.
    - Only own sites are shown in the app. Every other website opens in the browser of the system, where the user sees its address. A page of another site could look exactly like the app.
@@ -1510,7 +1511,7 @@ A page is **left** when the user cannot come back to it any more. A page that an
 
 | What happens | The page hears `beforeunload` | The user can be asked |
 |---|---|---|
-| Another page covers this one: after a link, a form, a script or a deep link, also in a sheet or a cover (§9.2) | When the answer is there, right before the other page is shown | No |
+| Another page covers this one: after a link, a form, a script or a deep link, also in a sheet or a cover (§9.2) | As soon as the headers of the answer say that a page comes, right before that page is shown | No |
 | Another page takes its place: after `location.replace()`, after a link or a form to the address of the page itself (§4.5), or with the hints `replace` and `pop_to_root` | The same, but before a `post` is sent to the address of the page itself | Yes |
 | The user goes back, by one page or by several, or closes a sheet or a cover that a navigation has opened. A script calls `history.back()` | At once | Yes |
 | The user goes to a page in another stack that is still there, such as that of another tab | At once | No |
@@ -1521,27 +1522,27 @@ A page is **left** when the user cannot come back to it any more. A page that an
 1. **After the Answer:** A browser fires `beforeunload` before it sends a request. Here, the engine waits for the answer, because only then it knows whether another page comes at all, and whether that one covers this page or takes its place. Only before a `post` to the address of the page itself, it does the same as a browser, because the user cannot take the data back later.
 2. **Covered Pages** run no scripts, so they hear nothing. The engine remembers for each of them whether it has cancelled the event when it was covered. That counts when the user goes back over it, when the window closes, and when its entry has to leave the history for a new page.
 3. **Something to Lose:** Nobody is asked about a page on which the user has done nothing. Only what gives a user activation counts (§4.2), and only on this page. The standard also hands an activation on to the next page of the same site. That does not count here, because in an app nearly all pages belong to one site.
-4. **One Question:** The user is asked at most once each time, for all pages together. Until the user has answered, the engine ignores everything else that leads out of the page, except `closeTab` with `promptUnload = false`.
-5. **One Second:** The engine waits at most one second for the page, and then goes on as if no page had cancelled the event. So a script that hangs cannot hold the user. After a call of the client, such as `goHistory`, this second begins with the call. While the question is open, no time counts.
-6. **Nothing Goes Too Early:** If the user says no, nothing changes, and an answer that is already there is dropped. Only the answer to a `post` still comes, because the data is already sent. It then covers the page, whatever its hint says. If the user says yes and the other page then does not load, this page is still there (§9.1).
-7. **Without the User:** `retry(tabID, false)` asks nobody (§4.5). If the page cancels the event, it stays.
+4. **One Question:** The user is asked at most once each time, for all pages together. Until the user has answered, the engine ignores everything else that leads out of the page, except `closeTab` with `promptUnload = false`. After a no, a script can only lead to a question again when the user has done something on the page since. Until then the page stays, and the console says why. If a page that came from a `post` is loaded again, there can be two questions (§4.5), and the one about leaving comes first.
+5. **One Second:** The engine waits at most one second for the page in front, and then goes on as if this page had not cancelled the event. So a script that hangs cannot hold the user. What covered pages have said still counts. If the user has to be asked about one of them anyway, the engine does not wait for the page in front. After a call of the client, such as `goHistory`, this second begins with the call. While the question is open, no time counts.
+6. **Nothing Goes Too Early:** If the user says no, nothing changes, and an answer that is already there is dropped. Only the answer to a `post` still comes, because the data is already sent. It then covers the page, whatever its hint says. If a page in another stack has to leave the history for it, that page is lost, and the console says so. If the user says yes and the other page then does not load, this page is still there (§9.1).
+7. **Without the User:** `retry(tabID, false)` asks nobody (§4.5). If the page cancels the event, it stays. `history.pushState()` cannot wait for an answer. If a page in another stack has to leave the history for the new entry, nobody is asked, and the console says so.
 
-If a page that is left has cancelled the event and nobody is asked, the engine says why with `CRANE_EVENT_CONSOLE`, as a warning.
+If a page that is left has cancelled the event and nobody is asked, or if a page answers too late, the engine says so with `CRANE_EVENT_CONSOLE`, as a warning.
 
 #### What the Client Knows Before
 
 A swipe begins before anybody can ask. So the engine tells the client beforehand which page can ask, with `CRANE_EVENT_BEFOREUNLOAD`. `entry_index` is the first entry that this page has in the history. If several pages can ask, it is the one nearest to the user. If there is none, as at the start, it is `-1`.
 
 - The page in front can ask if it listens for `beforeunload`, and the user has done something on it.
-- A covered page can ask if it has cancelled the event.
+- A covered page can ask if it has cancelled the event, and the user has done something on it and has not gone back over it since.
 
 The event comes whenever this changes, for example with the first letter that the user types. After a navigation, it comes after the navigation event. It does not say that the page will ask: a page can listen and have nothing to lose. Only the page knows that, and it says so when the user wants to leave.
 
-While a page can ask, the client MUST ask the engine first if a step back leads to an entry before this one, and if the window closes:
+While a page can ask, the client MUST ask the engine first if the window closes, and if a step back goes over this entry: the target is before `entry_index`, and `entry_index` is not after the entry in front. A step in another stack, which does not touch this page, goes on as always.
 
 1. It takes nothing away by itself. The page, the sheet and the window stay. What a finger has already moved waits there, or springs back.
 2. It calls `goHistory` or `closeTab`. If nobody has to be asked, the navigation event or `CRANE_EVENT_TAB_DESTROYED` comes at once. Then the client takes the page or the window away, with the animation that it always has.
-3. If neither this event nor the question has come after one second, the client goes on without the engine. It takes the page away, or closes the tab with `promptUnload = false`.
+3. If neither this event nor the question has come after two seconds, the client goes on without the engine. It takes the page away, or closes the tab with `promptUnload = false`.
 
 Every other step works as always: the page follows the finger, and the client goes back before the engine has answered.
 
@@ -1561,7 +1562,7 @@ void crane_mock_host_go_history(crane_mock_host_t *host, crane_tab_id tab_id, in
 void crane_mock_host_close_tab(crane_mock_host_t *host, crane_tab_id tab_id, bool prompt_unload);
 ```
 
-- **`isLeaving`** is true whenever the user goes back. It is false if the user only goes to another stack that is still there, such as that of another tab. Then the pages after the target count as covered. For a step forward, it does not matter.
+- **`isLeaving`** says whether the user leaves the pages that the step goes back over: those after the target, up to the one in front. Pages after that, such as those of another stack, stay. It is true whenever the user goes back. It is false if the user only goes to another stack that is still there, such as that of another tab. Then these pages count as covered. For a step forward, it does not matter.
 - **`promptUnload`:** If it is true, the engine asks as for a step back. When the tab is closed, `CRANE_EVENT_TAB_DESTROYED` comes, and only then the client closes the window. If the user says no, nothing comes. If it is false, for example because the window is already gone, the tab closes at once, and no page hears `beforeunload`.
 - **`window.close()`** only works in a tab that the client has made with `isScriptClosable`. Then `CRANE_EVENT_TAB_DESTROYED` tells the client to close the window. The client MUST pass true for a window that it opens after `CRANE_EVENT_OPEN_URL` with `target = 1`. It MAY do so for others that it can close, such as a window of the app with a "Done" button in its page. Everywhere else, `window.close()` does nothing, and the console says why. The HTML Standard also allows it in a window with a single entry in its history. That does not count here, because an app could lose its only window.
 - **What Is Around the Tab:** The client does the same if the tab goes together with something else, for example with a sheet of the app, or when the user goes back from the first page to a screen of the app. If the user quits the app, the client closes one tab after the other, and stops when the user wants to stay.
@@ -1580,10 +1581,10 @@ The first row that fits counts:
 
 | The answer | What it is |
 |---|---|
-| `204` or `205` | Nothing (§9.1) |
+| `204` or `205`, also with `Content-Disposition`. A browser saves an empty file then, which helps nobody | Nothing (§9.1) |
 | A status of success (`2xx`) with `Content-Disposition: attachment`, whatever its type is, also VML or HTML | A file |
-| VML of the dialect, whatever its status is | A page (§9.1) |
-| An error status | A failure (§9.1) |
+| VML of the dialect, whatever its status is | A page (§9.1). Without any content, it is a failure |
+| A status below 200 or from 400, also with `attachment` | A failure (§9.1) |
 | HTML, XHTML, VML of another dialect, or nothing at all: no type and no content | A failure |
 | Everything else: a PDF, a picture, a video, an archive, a text, JSON, an unknown type | A file |
 
@@ -1594,18 +1595,22 @@ The first row that fits counts:
 
 #### From the Engine to the Client
 
-1. **The Offer:** `CRANE_EVENT_FILE` comes as soon as the headers are there. The engine loads no more until the client has answered.
+1. **The Offer:** `CRANE_EVENT_FILE` comes as soon as the headers are there, and the first bytes, if the type depends on them. The engine loads no more until the client has answered. It MAY limit how many files a tab loads at once, but not to less than ten. One more is a failure.
 2. **The Answer:** The client calls `respondFile(fileID, path)`. It MUST do so at once, before it asks the user anything, because a server does not wait for long. `path` is the full path of a file that does not exist yet, in a folder that the client has made for this file alone. Without a `path`, the client refuses the file, and the engine ends the connection.
 3. **The Content:** The engine writes it into the file as it comes. A file can have many gigabytes, so the engine and the client MUST NOT hold all of it in memory.
-4. **How Much Is There:** `CRANE_EVENT_FILE_PROGRESS` says it, at most ten times a second, and once at the end. `received` counts the bytes in the file. `size` is missing if the server does not say it, or if it compresses the content.
+4. **How Much Is There:** `CRANE_EVENT_FILE_PROGRESS` says it, at most ten times a second, and once at the end. `received` counts the bytes in the file. It gets smaller if the engine has to start again. If nothing more comes for a while, the last number still comes within a tenth of a second. `size` is missing if the server does not say it, or if it compresses the content.
 5. **Cancelling:** The client calls `respondFile` again, without a `path`. After that, no event comes for this file.
-6. **Errors:** If the connection breaks, the engine SHOULD go on where it has stopped, as browsers do with `Range`. If that does not work, or if the file ends too early, `state` is `2`. If the file cannot be written, for example because the disk is full, `state` is `3`. The engine deletes every file that it does not finish.
+6. **A Broken Connection:** The engine SHOULD go on where it has stopped, as browsers do: with `Range` and `If-Range`, only if the server has sent a strong `ETag` or a `Last-Modified`, at most five times for each file, and never by itself for the answer to a `post`. If the server has another version by now, the engine starts again. If nothing of this works, or if the file ends too early, `state` is `2`.
+7. **Trying Again:** After `state = 2`, the client can call `retryFile(fileID)`, when the user wants it. The file keeps its `id` and its path, and the engine goes on where it has stopped, or starts again. For the answer to a `post`, it asks first (§4.5). If the server now answers with something else, `state` is `2` again. The engine keeps what is on the disk until the client calls `respondFile` without a `path`, or until the tab closes.
+8. **A Disk That Is Full:** If the file cannot be written, `state` is `3`, and the file has ended.
 
-A file belongs to the tab and not to the page, so the user can go on to other pages. When the tab closes, its files end, too. For `retry(tabID, true)`, a file that has broken off counts as a navigation that has failed. So a `post` asks first (§4.5). `retry(tabID, false)` leaves such a file alone.
+The engine deletes every file that has ended without being complete.
+
+A file belongs to the tab and not to the page, so the user can go on to other pages. When the tab closes, its files end, too. `retry(tabID, …)` has nothing to do with them.
 
 #### Safety
 
-1. **Only After a Tap:** `has_user_activation` says whether the user had just tapped or pressed a key when the navigation began (§9.1), however long the server has needed since. It is also true if the client has begun the navigation, for example with a deep link. If it is false, the client MUST refuse the file and emits `FYRE-NAV-004`. The event uses up the tap, so a page cannot load several files with one.
+1. **Only After a Tap:** `has_user_activation` says whether the user had just tapped or pressed a key when the navigation began (§9.1), however long the server has needed since. It is also true if the client has begun the navigation, for example with a deep link. If it is false, the client MUST refuse the file and emits `FYRE-NAV-004`. The event uses up the tap for everything that needs one, so a page cannot load several files with it, or open the browser as well.
 2. **The Name** comes from the server. The engine finds it as the [HTML Standard](https://html.spec.whatwg.org/multipage/links.html#downloading-resources) says: in the header, or else in the last part of the address. It MUST take only the last part of a path. It MUST leave out control characters, characters that change the direction of the text (U+061C, U+200E, U+200F, U+202A to U+202E, and U+2066 to U+2069), and dots and white space at both ends. It shortens the name to 200 bytes, but keeps the ending. If nothing is left, `name` is empty.
 3. **The Ending:** The client adds the usual ending of `type` if the name has none. It does the same if the system would run a file with this ending as a program, but `type` says that it is something else. So a PDF with the name `invoice.pdf.exe` becomes `invoice.pdf.exe.pdf`. An unknown type (`application/octet-stream`) says nothing. The client always shows the name with its ending. For an empty name, it has a word of its own.
 4. **Programs and HTML:** The client MUST NOT open a program, a script or an HTML file. The user can only save them.
@@ -1617,7 +1622,7 @@ A file belongs to the tab and not to the page, so the user can go on to other pa
 1. **While the File Loads,** the client changes nothing on the page, and not the link either. If the file is not there after one second, it shows the name, how much of it is there, and a button to cancel. The page stays usable.
 2. **When the File Is There,** the client shows it in the preview of the system, or in the app that the system has for this type. With `is_attachment`, the server wants the user to save it. Then, and also if nothing can show it, the client opens the dialog in which the user chooses a place. That can be while the file still loads. A preview from which the user can save the file, such as Quick Look on an iPhone, is enough for both.
 3. **If the User Has Gone On** to another page, nothing opens by itself. The client says that the file is there, and opens it after a tap.
-4. **If It Does Not Work,** the client says so in its own words, in the language of the user. With the `state` `2`, the user can try again.
+4. **If It Does Not Work,** the client says so in its own words, in the language of the user. With the `state` `2`, the user can try again (`retryFile`).
 5. **Without a Place for Files,** as on an Apple TV and an Apple Watch, the client refuses the file. It tells the user the name, and that this device cannot open it.
 6. **If the Tab Has Shown No Page Yet,** the client also shows the `error` screen (§9.3) behind the file. A window that a script has opened closes with the file instead.
 7. **What the App Can Change:** An app can refuse files or deal with them itself, for example to show a PDF in a view of its own. A client offers a function for that. It gets what `CRANE_EVENT_FILE` says, and the file when it is complete.
