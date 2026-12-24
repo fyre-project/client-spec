@@ -17,7 +17,7 @@ Whereas [VML](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md) define
 1. How a client boots, registers its truthful native UI vocabulary as first-class **Custom Elements** in Crane (frozen at `engine.start()` via `DialectManifest`), and negotiates device profiles over RFC 9110 `Accept`.
 2. How the `fyre-bridge` layer exchanges strictly **unidirectional** atomic `RenderCommit` batches (downward), DOM `FyreInputEvent`s (`0..6`, upward — two-way client-side data binding is **FORBIDDEN**), and live `GeometrySnapshot` measurements over `FYRE_WIRE_V2` with zero-unwind FFI safety, non-blocking UI threads, deterministic resource hygiene, and in-place incremental widget reconciliation with `edit_revision` editing preservation.
 3. How the client separates engine-owned VML/VSS parsing from truthful native modifier execution (`@supports`), custom view/modifier/function extensibility, and live **privacy-isolated opt-in capability modules** adhering to locked canonical JSON schemas.
-4. How navigation stacks, covered pages, modal dialogs, canonical-origin-partitioned 4-tier `<head>` offline lifecycle templates, pre-decode-bounded media/fonts, 10k-row virtualized collections, native OS/HiDPI display craft, standard WAI-ARIA accessibility, 25-code `FYRE-*` diagnostics, hardened loopback/Bearer/Origin DevTools/MCP, release hardening gates, and multi-frame interactive conformance tests (`fyre-tck`) + the 16-route showcase guarantee uniform quality across every platform family from Apple Vision Pro to embedded kiosks and monochrome SSH terminals.
+4. How navigation stacks, covered pages, modal dialogs, canonical-origin-partitioned 4-tier `<head>` offline lifecycle templates, pre-decode-bounded media/fonts, 10k-row virtualized collections, native OS/HiDPI display craft, standard WAI-ARIA accessibility, 27-code `FYRE-*` diagnostics, hardened loopback/Bearer/Origin DevTools/MCP, release hardening gates, and multi-frame interactive conformance tests (`fyre-tck`) + the 16-route showcase guarantee uniform quality across every platform family from Apple Vision Pro to embedded kiosks and monochrome SSH terminals.
 
 ### Document Status & Conformance Keywords
 
@@ -50,6 +50,7 @@ The key words `MUST`, `MUST NOT`, `REQUIRED`, `SHALL`, `SHALL NOT`, `SHOULD`, `S
    - [4.2 Normative Wire Enumerations & Payloads (`FYRE_WIRE_V2`)](#42-normative-wire-enumerations--payloads-fyre_wire_v2)
    - [4.3 Threading, Locking, FFI & Resource Safety Invariants](#43-threading-locking-ffi--resource-safety-invariants)
    - [4.4 Atomic Commits, Incremental Reconciliation, Stack Safety, Memory Pressure & Application Lifecycle](#44-atomic-commits-incremental-reconciliation-stack-safety-memory-pressure--application-lifecycle)
+   - [4.5 Forms](#45-forms)
 5. [VML Client-Side Parsing, Sanitization & Responsibility Boundary](#5-vml-client-side-parsing-sanitization--responsibility-boundary)
    - [5.1 Crane Core vs. Native Client Parsing Boundary](#51-crane-core-vs-native-client-parsing-boundary)
    - [5.2 Cold-Start `<head>` Envelope Extraction](#52-cold-start-head-envelope-extraction)
@@ -167,6 +168,7 @@ Because Fyre spans every native UI ecosystem from spatial headsets to headless S
    - Single-token dialect normalization (§2)
    - Boot-time frozen `DialectManifest` registration (9 exact lowercase reserved envelope tags) & exact case-preserving tag lookup (§3)
    - Strictly **unidirectional data flow** (one-way downward `RenderCommit` & `attr()` reads; upward DOM events only — two-way client-side data binding is **FORBIDDEN**), all 14 `RenderOp`s, all 7 `FyreInputEvent`s (`0..6`), all 8 `ControlState` schemas, atomic commit sequencing, iterative 2,000-depth stack safety, commit-wide 500k-node / pre-allocation / strict-UTF-8 wire decoding, in-place incremental widget reconciliation with `edit_revision` cursor/IME preservation, durable unidirectional property sync, zero-unwind FFI safety, and non-blocking UI threads (§4)
+   - `<WebForm>`, and what a client does for a form (§4.5)
    - `SafeAttributes` sanitization (`FYRE-ATTR-001`, including strict per-context URL allowlists & `<Link>` validation) and view fault isolation (`FYRE-VIEW-001`) (§5)
    - Bounded, LRU-cached native `ModifierParser` + truthful lock-free `@supports` probe callback (§6)
    - Extensibility APIs for custom views, custom modifiers, custom stylesheets, one-way `attr()`, `CustomEvent`, and `NativeFunction` (§7)
@@ -267,7 +269,7 @@ sequenceDiagram
     Host-->>App: 11. CRANE_EVENT_NAVIGATION_COMMITTED
     Host->>JS: 12. Bind dialect-scoped CustomElementRegistry from DialectManifest
     Host-->>App: 13. CRANE_EVENT_DOCUMENT_START (realm ready, zero page script run)
-    Host->>Parser: 14. Case-preserving XML/VML parse and construct VmlElement instances
+    Host->>Parser: 14. Case-preserving XML/VML parse and construct VMLElement instances
     Parser->>JS: 15. Execute scripts and evaluate VSS cascade (@supports probe)
     Host-->>App: 16. CRANE_EVENT_RENDER_COMMIT (ResetDocument + styleTable)
     App->>Host: 17. Native layout pass -> crane_geometry_update_node + notifyLayoutUpdated
@@ -328,22 +330,23 @@ To unify native UI elements with Crane's real Custom Element & `ElementInternals
    - Dialect element names MUST be non-empty, MUST NOT start with an ASCII digit (`0`–`9`), MUST NOT contain ASCII control characters or whitespace (`<= 0x20` or `0x7F`), and MUST NOT match any of the **9** exact lowercase `RESERVED_ENVELOPE_TAGS` (case-sensitive `std.mem.eql` only). Hyphens are permitted (`my-widget`) but NOT required (`VStack`, `Button`, `H1Card`).
    - Standard `text/html` documents continue to enforce strict HTML §4.13.3 (`isValidCustomElementName` + `http://www.w3.org/1999/xhtml`) with zero behavioral change.
 2. **Pre-Registration Before `DOCUMENT_START`:**
-   - Every `ElementDefinitionSpec` in the active `DialectManifest` is pre-registered as a native-backed Custom Element definition (`VmlElement` subclassing `HTMLElement` / `Element`) on the dialect-scoped `CustomElementRegistry` before `CRANE_EVENT_DOCUMENT_START` fires and before the XML/VML parser constructs the root node.
+   - Every `ElementDefinitionSpec` in the active `DialectManifest` is pre-registered as a native-backed Custom Element definition (`VMLElement`) on the dialect-scoped `CustomElementRegistry` before `CRANE_EVENT_DOCUMENT_START` fires and before the XML/VML parser constructs the root node.
    - `document.createElement(tagName)` on a VML document MUST preserve exact case (unlike HTML documents which ASCII-lowercase the argument) and consult the dialect-scoped `CustomElementRegistry`.
+   - **No VML element is an HTML element.** `VMLElement` is a subclass of `Element`. An element that the manifest calls a form (§3.4) is a `VMLFormElement`, a subclass of `VMLElement`. A VML document has no `HTMLFormElement`, not even as a name. A `VMLElement` has what a page needs from every element, as the HTML Standard describes it: `click()`, `focus()`, `blur()`, `dataset`, `hidden`, `title`, `lang`, `dir`, `tabIndex`, `autofocus`, `nonce`, `innerText`, `attachInternals()`, and event handlers such as `onclick`.
 3. **Direct Mapping from `ElementDefinitionSpec` to Crane Internals:**
 
 | `ElementDefinitionSpec` Field | Crane Custom Element Mechanism | Runtime / Wire Effect |
 |---|---|---|
 | `tag_name` | `CustomElementDefinition.name` & `local_name` (exact case) | O(1) exact lookup during XML parse & `createElement`; O(1) case-insensitive typo index (`FYRE-TAG-002`) |
 | `observed_attributes[]` | `CustomElementDefinition.observed_attributes` + `attributeChangedCallback` | Decides for which attributes the element's `attributeChangedCallback` runs in the page. `RenderOp.SetAttribute` (`3`) and `RemoveAttribute` (`4`) are sent for **every** attribute that changes, because `attr()` can name any of them |
-| `form_associated` | `CustomElementDefinition.form_associated = true` + `dom.form_controls` + `ElementInternals.refreshForm` | Enqueues `formAssociatedCallback`, `formResetCallback`, `formDisabledCallback`, `formStateRestoreCallback`; participates in `<form>` submission & `ValidityState` |
+| `form_role` (`0..3`) | `VMLFormElement` for a form; `CustomElementDefinition.form_associated` + `dom.form_controls` for a control and a button | Says what the element is in a form (§4.5): what is sent and checked, and which properties and methods a script finds |
 | `control_state_schema` (`0..7`) | Control truth codec bound to `ElementInternals` submission/form state | Synchronizes typed `ControlState` (`none`, `text`, `checked`, `selection`, `numeric`, `date`, `multi_date`, `color`) via `RenderOp.SetControlState` (`6`) & `InputEvent.EditControl` (`1`) |
 | `value_attributes[]`, `presence_attributes[]`, `default_value`, `value_is_secret`, `min_attributes[]`, `max_attributes[]`, `step_attributes[]` | The attributes behind the control truth | Fill `SubtreeNode.control_state`, and lead to `RenderOp.SetControlState` (`6`) when the page changes one of them |
 | `default_aria_role` | `ElementInternals` default role (`dom.element_references.installInternalsAria`) + `CustomStateSet` (`:state(...)`) | Sets internal default ARIA role without mutating author `role="..."` content attribute; exposes `:state(...)` custom states to VSS selectors |
-| `template_slots[]` | Slot descriptor table on `VmlElement` definition | Enables `::slot(<name>)` VSS selector targeting (VSS §5.2) and missing-slot diagnostics (`FYRE-TAG-003`) |
+| `template_slots[]` | Slot descriptor table on `VMLElement` definition | Enables `::slot(<name>)` VSS selector targeting (VSS §5.2) and missing-slot diagnostics (`FYRE-TAG-003`) |
 | `context_specific_modifiers` | VSS §11 dialect hint flag | Signals elements (e.g., SwiftUI `<Text>`, `<Image>`, `Shape`) requiring context-specific modifier partitioning ahead of generic view modifiers |
-| `js_properties[]` | Generated JS prototype accessor descriptors on `VmlElement` constructor | Mirrors attribute/control-state reads and writes ergonomically in JS (`el.value`, `el.isOn`) without custom glue |
-| `js_methods[]` | Generated JS prototype RPC methods on `VmlElement` constructor | Calls the native function with the same name, with the element as the caller (§7.4) |
+| `js_properties[]` | Generated JS prototype accessor descriptors on `VMLElement` constructor | Mirrors attribute/control-state reads and writes ergonomically in JS (`el.value`, `el.isOn`) without custom glue |
+| `js_methods[]` | Generated JS prototype RPC methods on `VMLElement` constructor | Calls the native function with the same name, with the element as the caller (§7.4) |
 | `dispatched_events[]` | Documented/typed `CustomEvent` catalog for the element | Allows JS frameworks, DevTools, and MCP introspection to discover standard upward events emitted via `InputEvent.CustomEvent` (`6`) (e.g., `submit`, `dismiss`, `refresh`, `load`, `error`) |
 
 ### 3.4 Normative `DialectManifest` Schema, C ABI & `FYRE_WIRE_V2` Binary Format
@@ -396,23 +399,25 @@ DialectManifest :=
   str_list                  modifiers        // Supported native modifier names (frozen at engine.start())
   str_list                  attribute_references // Modifier arguments that take the name of an attribute (see below)
   str_list                  prepared_modifiers // Modifiers that need a prepared element, at most 8 (see below)
+  str_list                  file_modifiers   // Modifiers with which the user chooses files for an element (see below)
   str_list                  native_functions // Registered native RPC function names (frozen at engine.start())
   str_list                  capability_ids   // Initial genuinely implemented capability IDs (runtime-observable)
+  kv_list                   validation_messages // What to say about a wrong value, in the language of the user (§4.5)
 
 ElementDefinitionSpec :=
   str                       tag_name                   // Exact PascalCase tag name
   str_list                  observed_attributes        // Observed attribute names
-  bool                      form_associated            // Participates in HTML/VML forms
+  u8                        form_role                  // What it is in a form: 0=none, 1=form, 2=control, 3=button (§4.5)
   u8                        control_state_schema       // 0=none..7=color (ControlStateSchema)
   str_list                  value_attributes           // Attributes that hold the value (see below); empty for schema 0
   str_list                  presence_attributes        // Those of them that only have to be there to mean true (see below)
-  opt_str                   default_value              // The value without any of them, as the first one would write it (see below)
+  opt_str                   default_value              // The value without any of them, as the first one would write it, or "now" (see below)
   bool                      value_is_secret            // The value is a password
-  str_list                  min_attributes             // Attributes that hold the lowest value
-  str_list                  max_attributes             // Attributes that hold the highest value
+  str_list                  min_attributes             // Attributes that hold the lowest value, or the whole range (see below)
+  str_list                  max_attributes             // Attributes that hold the highest value, or the whole range
   str_list                  step_attributes            // Attributes that hold the distance between two values
   u32                       state_count
-  StateAttribute[state_count] state_attributes         // Attributes that put the element into a state (see below)
+  StateAttribute[state_count] state_attributes         // What puts the element into a state (see below)
   str                       selection_start_attribute  // Where the selection of a text starts; empty if there is none
   str                       selection_end_attribute    // Where it ends
   str                       default_aria_role          // Default ElementInternals ARIA role
@@ -423,22 +428,34 @@ ElementDefinitionSpec :=
   str_list                  dispatched_events          // Emitted CustomEvent names
 
 StateAttribute :=
-  u8      state  // 0=disabled, 1=required, 2=invalid, 3=checked, 4=selected, 5=multiple, 6=read_only, 7=placeholder
-  str     name
+  u8      state  // 0=disabled, 1=required, 2=multiline, 3=checked, 4=selected, 5=multiple, 6=read_only, 7=placeholder,
+                 // 8=day_only, 9=time_only
+  str     name   // The attribute; empty if the element is always in this state
   opt_str value  // The value that means it
 ```
 
-**Where the Value Is:** The engine knows no element by its name. `value_attributes` lists the attributes that hold the value of a control, for example `value` and `text`, or `IsChecked`. The first one that the element has counts. The engine reads the `ControlState` from it in the form of `control_state_schema`, and writes no attribute itself. A boolean has to say `true` or `false` (VML 3.4), unless `presence_attributes` names the attribute, such as `checked`: then it only has to be there. `True` and `False` count, too. A selection and several dates can be a JSON list of texts. A date is `2026-12-24` or `2026-12-24T18:30:00Z`, where the seconds and the time zone can be missing. A color is one that CSS knows. `min_attributes`, `max_attributes` and `step_attributes` do the same for the range of a number, for example `min` and `lowerBound`, or `Minimum`. A page script finds the value in the property of the first one. If `value_is_secret` is true, or the element has `hidden`, no style, selector or developer tool sees its `value_attributes` ([VSS, Section 8.3](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md#83-attr-dom-attribute-substitution-vss-core)).
+**Where the Value Is:** The engine knows no element by its name. `value_attributes` lists the attributes that hold the value of a control, for example `value` and `text`, or `IsChecked`. The first one that the element has counts. The engine reads the `ControlState` from it in the form of `control_state_schema`, and writes no attribute itself. A boolean has to say `true` or `false` (VML 3.4), unless `presence_attributes` names the attribute, such as `checked`: then it only has to be there. `True` and `False` count, too. A selection and several dates can be a JSON list of texts. A color is one that CSS knows. `min_attributes`, `max_attributes` and `step_attributes` do the same for the range of a number or a date, for example `min` and `lowerBound`, or `Minimum`. An attribute that is in both `min_attributes` and `max_attributes` holds the whole range, such as `in="0...100"`. A page script finds the value in the property of the first one. If `value_is_secret` is true, or the element has `hidden`, no style, selector or developer tool sees its `value_attributes` ([VSS, Section 8.3](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md#83-attr-dom-attribute-substitution-vss-core)).
 
-**A Control Without a Value:** `default_value` counts if the element has none of its `value_attributes`, so a `<Section>` without `isExpanded` is open. Without a default, the value is empty or false, and a number is the lowest of its range, or 0. What the page sets always counts. If it takes the attribute away, the default counts again, unless the user or a script has set another value since.
+**How a Value Is Written:** The `ControlState` always has what the user sees, and always writes it in the same way. So a `<WebForm>` sends exactly that (§4.5). A client writes its edits in the same way.
+
+- **A date** is `2026-12-24T18:30`, in the time zone of the user (`tz` in the profile), without seconds. If the control is `day_only`, it is `2026-12-24`, and if it is `time_only`, `18:30`. In an attribute, a date without a time zone means that of the user, too. The engine converts one with a time zone, such as `2026-12-24T17:30:00Z`.
+- **A number or a date outside of its range** is moved to the nearest end. Of several days, those outside are left out. If the lowest value is above the highest one, the engine swaps them.
+- **A color** is written as in HTML: `#1a2b3c`, or `color(srgb 0.1 0.17 0.24 / 0.5)` if it is translucent. The engine writes it like that. A client can send any color of CSS.
+
+**A Control Without a Value:** `default_value` counts if the element has none of its `value_attributes`, so a `<Section>` without `isExpanded` is open. A `<DatePicker>` and a `<ColorPicker>` cannot be empty, so they need a default: `#000000` for a color, as in HTML, and `now` for a date, which is the moment when the element came into the page. Without a default, the value is empty or false, and a number is the lowest of its range, or 0. What the page sets always counts. If it takes the attribute away, the default counts again, unless the user or a script has set another value since.
 
 **A Value That Cannot Be Read:** A wrong boolean, number, date or color, such as `isOn="yes"` or `min="NaN"`, counts as missing. Of several dates, only the wrong ones are left out. The engine sends a warning with `CRANE_EVENT_CONSOLE`. It names the element with its `id`, the attribute, the value and what counts instead. It comes once for each value of an element, and not again with a full copy. It MUST NOT show the value if `value_is_secret` is true or the element has `hidden`. After 100 warnings on one page, a last one says that there are more. The client does not report these values itself.
 
-**What Attributes Say About an Element:** `state_attributes` lists the attributes that put an element into a state. With a `value`, the attribute counts if it has this value, in upper or lower case: `IsEnabled` with `False` means disabled. Without one, the attribute only has to be there (VML 3.4), and `True` counts, too. A placeholder is a text and counts if it is not empty. A name can be there several times, and one that applies is enough. `disabled`, `aria-disabled` and `aria-invalid` mean the same for every element. An unknown state is refused with `CRANE_MOCK_ERR_PARSE_FAILED`.
+**What Attributes Say About an Element:** `state_attributes` lists the attributes that put an element into a state. With a `value`, the attribute counts if it has this value, in upper or lower case: `IsEnabled` with `False` means disabled. Without one, the attribute only has to be there (VML 3.4), and `True` counts, too. A placeholder is a text and counts if it is not empty. A name can be there several times, and one that applies is enough. An empty name says that the element is always in this state. `disabled` and `aria-disabled` mean the same for every element, and `required`, `readonly` and `multiple` for every control (VML 6.5). An unknown state is refused with `CRANE_MOCK_ERR_PARSE_FAILED`.
+
+- **`multiline`** says that a text can have several lines: a `<TextEditor>` always, and a `<TextField>` with `axis="vertical"`.
+- **`day_only` and `time_only`** say that a control only shows a day, or only a time: a `<DatePicker>` with `displayedComponents="date"` or `"hourAndMinute"`. The client lists every way of writing it that it reads itself, such as `date` and `.date`.
 
 **Arguments That Take a Name:** Some modifiers read an attribute by themselves and send an event when the user changes it, such as `isPresented` of `sheet`. They need the name of the attribute, not its value. The client lists these arguments in `attribute_references`: the name of the modifier, a dot, and the label of the argument, or its index if it has none (`sheet.isPresented`, `searchable.text`, `digitalCrownRotation.0`). There the engine leaves `attr(…)` as it is written, also with a type and a fallback. A `var()` inside it is still replaced. Only the arguments of the modifier itself count, not those of a call inside them. Everywhere else it puts in the value (VSS §8.3).
 
 **Modifiers That Need a Prepared Element:** Some toolkits can only apply a modifier smoothly if the element was prepared for it from the start, for example to scale it while the pointer is over it. The client lists these modifiers in `prepared_modifiers`, in an order that stays the same. For each element, the engine then says which of them a rule can apply without a change of the page: now, in another state such as `:hover`, or when a media query or `@supports` answers differently. A rule that needs another class, attribute or element does not count. If one of these changes, the engine says so with `set_prepared_modifiers` (§4.2).
+
+**Modifiers That Choose Files:** `file_modifiers` names the modifiers that open a dialog in which the user chooses files for the element: `fileImporter` and `photosPicker` in SwiftUI. An element that has one of them in its `style` attribute, a `name`, and no value of its own is a file field in its form (§4.5). A submit button has one: its `value`. A stylesheet cannot make a file field out of an element, because it must not change what a page sends.
 
 #### Validation Rules & Exact Error Status Codes
 
@@ -447,7 +464,7 @@ StateAttribute :=
 | Condition | Returned Status Code | Notes |
 |---|---|---|
 | `host == NULL` or invalid byte slice | `CRANE_MOCK_ERR_INVALID_ARGUMENT (1)` | Guard check before decode |
-| Bad magic (`!= 0x46595202`), truncated payload (`UnexpectedEof`), invalid `control_state_schema` (`> 7`), or length `> MAX_LIST_ITEMS` / `MAX_STRING_BYTES` | `CRANE_MOCK_ERR_PARSE_FAILED (4)` | Wire decode error; zero leaked memory |
+| Bad magic (`!= 0x46595202`), truncated payload (`UnexpectedEof`), invalid `form_role` (`> 3`) or `control_state_schema` (`> 7`), or length `> MAX_LIST_ITEMS` / `MAX_STRING_BYTES` | `CRANE_MOCK_ERR_PARSE_FAILED (4)` | Wire decode error; zero leaked memory |
 | Empty/whitespace-only `dialect`, or control chars (`< 0x20` or `0x7F`) in `dialect` | `CRANE_MOCK_ERR_INVALID_ARGUMENT (1)` | Semantic manifest validation failure |
 | Any `tag_name` is empty, begins with an ASCII digit (`0`–`9`), contains whitespace/control chars (`<= 0x20` or `0x7F`), or matches any of the **9** exact lowercase `RESERVED_ENVELOPE_TAGS` (`vml`, `head`, `body`, `title`, `meta`, `link`, `script`, `style`, `template`) | `CRANE_MOCK_ERR_INVALID_ARGUMENT (1)` | Exact case-sensitive match (`std.mem.eql`); PascalCase `<Link>` / `<Title>` / `<Template>` MUST pass; emit `FYRE-TAG-004` |
 | More than 8 `prepared_modifiers` | `CRANE_MOCK_ERR_INVALID_ARGUMENT (1)` | A node has one bit for each |
@@ -515,7 +532,7 @@ Every Fyre client MUST expose the following six core abstractions (adapted to ho
 
 1. **`FyreEngineHost` (Layer 1 — `fyre-bridge`):**
    - Abstracts the underlying engine (`LocalVMLMockHost` in mode 0, `ProgrammaticMockHost` in mode 1, or real Crane).
-   - Required operations: `start()`, `shutdown()`, `setDelegate(...)`, `setSites(sites)`, `createTab(initialURL, profile)`, `closeTab(tabID)`, `navigate(tabID, url)`, `reload(tabID)`, `goHistory(tabID, delta)`, `requestResync(tabID)`, `dispatchInput(tabID, event)`, `respondDialog(requestID, response)`, `respondCall(callID, response)`, `setClientProfile(tabID, profile)`, `setDialectCapabilities(caps, probe)`, `registerDialectManifest(manifest)`, `setNetworkReachability(state)`, `setVisibility(tabID, visible)`, `setViewport(tabID, metrics)`, `setCSSEnv(tabID, env)`, `notifyLayoutUpdated(tabID)`, `notifyMemoryPressure(level)`, `flushStorage()`, `registerCapabilityID(id)`, `unregisterCapabilityID(id)`, `startDevTools(options)`, `stopDevTools()`, plus `geometrySnapshot(for: tabID)`.
+   - Required operations: `start()`, `shutdown()`, `setDelegate(...)`, `setSites(sites)`, `createTab(initialURL, profile)`, `closeTab(tabID)`, `navigate(tabID, url)`, `reload(tabID)`, `retry(tabID, isFromUser)`, `goHistory(tabID, delta)`, `requestResync(tabID)`, `dispatchInput(tabID, event)`, `respondDialog(requestID, response)`, `respondCall(callID, response)`, `setClientProfile(tabID, profile)`, `setDialectCapabilities(caps, probe)`, `registerDialectManifest(manifest)`, `setNetworkReachability(state)`, `setVisibility(tabID, visible)`, `setViewport(tabID, metrics)`, `setCSSEnv(tabID, env)`, `notifyLayoutUpdated(tabID)`, `notifyMemoryPressure(level)`, `flushStorage()`, `registerCapabilityID(id)`, `unregisterCapabilityID(id)`, `startDevTools(options)`, `stopDevTools()`, plus `geometrySnapshot(for: tabID)`.
 2. **`FyreEngine` (Layer 2 — Lifecycle & Shared Services):**
    - Owns one `FyreEngineHost`, one `FyreElementRegistry`, one `FyreFontRegistry` (if GUI), one `FyreImageLoader`, one `FyreLifecycleTemplateStore`, one `FyreCapabilityRegistry`, one `FyreReachabilityMonitor`, and the table of active `FyreTabSession`s.
    - Publishes the boot-frozen `DialectManifest` (`elements`, `modifiers`, `native_functions`) and `DialectCapabilities` once at `start()`; synchronizes dynamically observable capability availability (`registerCapabilityID`/`unregisterCapabilityID`) at runtime (§3.5).
@@ -652,42 +669,47 @@ Two-way client-side attribute mutation events are **removed and FORBIDDEN**; dec
 
 #### What Each User Action Sends
 
-A client MUST send exactly these messages, and an engine MUST turn them into exactly these events. All of them bubble except `blur`.
+A client MUST send exactly these messages, and an engine MUST turn them into exactly these events. All of them bubble except `blur`. §4.5 says what a page hears of a form. There, `invalid` does not bubble either.
 
 | The user | The client sends | The page hears |
 |---|---|---|
-| taps or clicks a button, or activates it with the keyboard or an assistive technology | `activate` | `click` |
+| taps or clicks a button, or activates it with the keyboard or an assistive technology | `activate` | `click`. A submit button then sends its form, and a reset button resets it (§4.5) |
 | types into a text control | `edit_control`, `is_final = false` | `input` |
 | moves the cursor or selects text in a text control, without an edit | `custom_event` `selectionchange` with `selectionStart` and `selectionEnd` | `selectionchange` |
 | composes a word with an input method (IME) | `ime`, and `edit_control` with `is_final = false` for each change of the text | `compositionstart`, `compositionupdate` for each change, and `compositionend`, which has no text after `cancel` |
 | leaves a text control after changing its text | `edit_control` with the same text, `is_final = true`, then `focus` | `change`, then `blur` |
-| presses Return in a `<TextField>` or `<SecureField>` | `edit_control` with the same text, `is_final = true`, if the text has changed since the last one, then `custom_event` `submit` | `change`, then `submit` |
+| presses Return in a `<TextField>` or `<SecureField>` | `edit_control` with the same text, `is_final = true`, if the text has changed since the last one, then `custom_event` `submit` | `change`, then `submit`. Without a `key` before it, also `keydown` and `keyup` (see "Return" below). In a form, the engine decides what follows (§4.5) |
 | moves a slider | `edit_control`, `is_final = false`, while the thumb moves, and `is_final = true` when it is let go | `input`, and `change` at the end |
-| switches a toggle, steps a stepper, or picks a row, a tab, a date or a color | `edit_control`, `is_final = true` | `input`, then `change` |
+| switches a toggle, steps a stepper, or picks a row, a tab, a date or a color | `edit_control`, `is_final = true`. Several rows are in the order of the list, and several days in that of the calendar | `input`, then `change` |
+| chooses files in a dialog of `file_modifiers` (§3.4) | `custom_event` with the name in the modifier, or `change` for `photosPicker`, and the files in `detail` (§8.2) | This event. In a form, `input` and `change` come before it (§4.5) |
 | opens or closes a `<DisclosureGroup>` | `edit_control`, `is_final = true` | `input`, then `change` |
-| closes a sheet, cover, popover, inspector, alert, confirmation dialog or search field that a modifier has opened | `custom_event` `dismiss` on the element with the modifier | `dismiss` |
+| closes a sheet, cover, popover, inspector, alert, confirmation dialog, file dialog, search field or any other view that a modifier has opened | `custom_event` `dismiss` on the element with the modifier | `dismiss` |
 | pulls to refresh | `custom_event` `refresh` on the element with the modifier | `refresh` |
 | presses a key of a hardware keyboard, holds it, or lets it go | `key` | `keydown`, or `keyup` when it goes up |
 
 An engine dispatches `input` only if the value differs from the last one it heard, and `change` for every `edit_control` with `is_final`. There is no `close` event. A sheet that a navigation has opened (§9.2) sends no `dismiss`: closing it goes back in the history.
 
-**Keys:** A client sends `key` before the control with the focus uses the key, and the page cannot stop it. It MUST NOT send a key that goes into a `<SecureField>` or into a control outside the page. It sends that a key goes up only if it has sent that it went down. An on-screen keyboard sends no `key`.
+**`dismiss`:** Its `detail` is `{"attribute": string, "value": false, "returnValue"?: string}`. `attribute` is the one that the modifier names, such as `showSheet`, and `value` is what it should say now. A search field sends `{}`, because no attribute opens it. `returnValue` is there if a form with `method="dialog"` has closed it, and its submit button has a `value` (§4.5).
+
+**Keys:** A client sends `key` before the control with the focus uses the key, and the page cannot stop it. It MUST NOT send a key that goes into a `<SecureField>` or into a control outside the page. It sends that a key goes up only if it has sent that it went down. An on-screen keyboard sends no `key`. Return has a rule of its own.
+
+**Return:** Many pages listen for the Return key. So they hear it from every keyboard, and can stop it, as in a browser on a phone. If `submit` comes from a control in which no `key` with `Enter` has gone down since its last `submit`, the user has pressed Return on an on-screen keyboard or in a `<SecureField>`. The engine then gives the page a `keydown` with `key = "Enter"` and `code = "Enter"` before anything follows from the `submit`, and a `keyup` after it. The client sends nothing more for that. If the page cancels the `keydown` of a Return, from whatever keyboard, the engine ignores the `submit`, with and without a form. Only the `keyup` follows.
 
 **Composed Words:** `ime` has an empty text with `start`, the whole unfinished word with `update`, the finished word with `end`, and an empty text with `cancel`. Each comes before the `edit_control` that contains the change. If the user leaves the control in the middle of a word, the client sends `end` with the word as the user sees it, and then an `edit_control` with `is_final = true` that contains it. A `<SecureField>` sends none.
 
 `activate`, `edit_control`, `key`, and a `custom_event` with `is_from_user` give the page a user activation, as a click does in a browser. Nothing else does. An event that reports hovering, a drag over an element, scrolling or a change of focus has `is_from_user = false`. So a modifier that sends an event by itself, such as `onAppear` or `task`, cannot open a file picker or the browser.
 
-**Events From Styles:** Anyone who can write a style must not be able to press a button with it. A modifier that takes the name of an event MUST refuse the names that a client or an engine uses itself, with `FYRE-MOD-002`: `click`, `dblclick`, `contextmenu`, `input`, `beforeinput`, `change`, `submit`, `reset`, `focus`, `blur`, `focusin`, `focusout`, `dismiss`, `close`, `cancel`, `toggle`, `refresh`, `load`, `error`, `scroll`, `wheel`, `select`, `selectionchange`, `copy`, `cut`, `paste`, `drop`, and every name that starts with `key`, `mouse`, `pointer`, `touch`, `drag` or `composition`. The comparison ignores the case of ASCII letters. The default name of a modifier MUST NOT be one of these either. There are two exceptions, because the client sends these events anyway when the user does the same thing: `refresh` for `refreshable()`, and `submit` for `onSubmit()`.
+**Events From Styles:** Anyone who can write a style must not be able to press a button with it. A modifier that takes the name of an event MUST refuse the names that a client or an engine uses itself, with `FYRE-MOD-002`: `click`, `dblclick`, `contextmenu`, `input`, `beforeinput`, `change`, `submit`, `reset`, `focus`, `blur`, `focusin`, `focusout`, `dismiss`, `close`, `cancel`, `toggle`, `refresh`, `load`, `error`, `scroll`, `wheel`, `select`, `selectionchange`, `copy`, `cut`, `paste`, `drop`, `invalid`, `formdata`, and every name that starts with `key`, `mouse`, `pointer`, `touch`, `drag` or `composition`. The comparison ignores the case of ASCII letters. The default name of a modifier MUST NOT be one of these either. The only exception is `refresh` for `refreshable()`, because the client sends this event anyway when the user does the same thing. `onSubmit()` in SwiftUI has no default name, so without one it is refused, too: a page could take its `submit` for that of a form. For the same reason, an engine MUST drop a `submit` that does not come from a text control.
 
-#### All 12 Normative Host Event Kinds (`crane_mock_event_kind`)
+#### All 14 Normative Host Event Kinds (`crane_mock_event_kind`)
 
 | Value | Kind | `FYRE_WIRE_V2` Payload |
 |---|---|---|
 | `1` | `CRANE_EVENT_RENDER_COMMIT` | `RenderCommit` |
 | `2` | `CRANE_EVENT_NAVIGATION` | `u64 tab_id`, `u8 kind (0..3)`, `str url`, `opt_str title`, `i32 entry_index`, `str entry_key`, `u8 presentation_hint (0..5)` (§9.1, §9.2), `bool is_restored`: whether this is the page that the user has left, with the same node IDs (§4.4) |
-| `3` | `CRANE_EVENT_DIALOG_REQUEST` | `u64 id`, `u64 tab_id`, `u8 kind (0=alert,1=confirm,2=prompt)`, `str origin`, `str message`, `str default_text` |
+| `3` | `CRANE_EVENT_DIALOG_REQUEST` | `u64 id`, `u64 tab_id`, `u8 kind (0=alert,1=confirm,2=prompt,3=beforeunload,4=send a form again)`, `str origin`, `str message`, `str default_text` (§9.2) |
 | `4` | `CRANE_EVENT_CONSOLE` | `u64 tab_id` (`0` if no page has caused it), `u8 level (0=debug,1=log,2=info,3=warning,4=error)`, `str message` |
-| `5` | `CRANE_EVENT_NAVIGATION_FAILURE` | `u64 tab_id`, `str url`, `str message`, `opt_i32 status_code`, `bool is_offline` |
+| `5` | `CRANE_EVENT_NAVIGATION_FAILURE` | `u64 tab_id`, `str url`, `str message`, `opt_i32 status_code`, `bool is_offline` (§9.1) |
 | `6` | `CRANE_EVENT_CONNECTION_STATE` | `u8 tag (0=launch,1=connecting,2=connected,3=disconnected(opt_str),4=error(NavigationFailure))` |
 | `7` | `CRANE_EVENT_FONT_FACE` | `u64 tab_id`, `u64 node_id`, `str family`, `u16 weight`, `u8 style (0=normal,1=italic,2=oblique)`, `u8 display (0=auto,1=block,2=swap,3=fallback,4=optional)`, `opt_str src_url`, `opt_bytes font_bytes` *(raw SFNT binary bytes — NEVER base64 or UTF-8 string)*. `node_id` is the `<FontFace>`, or `0` for `@font-face`. `src_url` is the full address, or null if there is none or it is not valid. `family` is empty if the page has written none. Without one of the two, the client sends `error` to the element. The event comes after the commit that adds the element, and after each one that changes its `family`, `src`, `weight`, `fontStyle` or `display` (see below) |
 | `8` | `CRANE_EVENT_OPEN_URL` | `u64 tab_id`, `str url`, `u8 target (0=browser,1=new window)`, `bool has_user_activation` (§9.1) |
@@ -695,6 +717,8 @@ An engine dispatches `input` only if the value differs from the last one it hear
 | `10` | `CRANE_EVENT_MEASURE` | `u64 tab_id`, `u8 mode (0=stop,1=once,2=until stopped)` (§3.6) |
 | `11` | `CRANE_EVENT_REQUEST_CANCELLED` | `u64 tab_id`, `u8 kind (0=dialog,1=call)`, `u64 id` (§7.4, §9.2) |
 | `12` | `CRANE_EVENT_HOVER` | `u64 tab_id`, `bool is_wanted`: whether the page needs to know where the pointer is (see below) |
+| `13` | `CRANE_EVENT_INVALID_CONTROLS` | `u64 tab_id`, `u32 count`, then `count` times `u64 node_id`, `str message`: the controls with a wrong value, in the order of the page, and what to say about each. With `count = 0`, the message on the screen goes (§4.5) |
+| `14` | `CRANE_EVENT_DISMISS` | `u64 tab_id`, `u64 node_id`, `opt_str return_value`: this form closes the sheet or the dialog around it (§4.5) |
 
 **Follow the Pointer Only When Asked:** Following the pointer over every element makes drawing and scrolling slower, and few pages need it. So a client MUST NOT do it by itself.
 
@@ -842,6 +866,120 @@ CallResponse :=               // respond_call (§7.4)
     - Encoded state MUST be hard-capped at **64 KiB (`65,536` bytes)**. On restore, clients MUST validate `schemaVersion` and check that the address belongs to one of the app's own sites (§9.1), dropping corrupt or oversized payloads cleanly with `FYRE-NAV-003`.
     - A restored or continued URL MUST also pass `FyreDeepLinkConfiguration.resolve(url)`. Clients MUST NOT offer a page to system search, or hand the query or the fragment of its URL to another device, unless the app opts in.
 
+### 4.5 Forms
+
+[VML, Section 6.5](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#65-forms) says what `<WebForm>` does for a page and its user. The engine does the work, because it has the document and the values. It MUST follow [Section 4.10 of the HTML Standard](https://html.spec.whatwg.org/multipage/forms.html), except where VML or this section says something else. A client MUST NOT collect, check, reset or send the values of a form itself. It draws a `<WebForm>` as a group without a look of its own, tells what the user does (§4.2), and does what this section says.
+
+#### What Each Element Is
+
+The manifest says it (§3.4). For the algorithms of the standard, that means:
+
+| In the manifest | In the standard |
+|---|---|
+| `form_role = 1` | A `form` |
+| `form_role = 2` and the schema `text` | An `input` with the `type` that the element has. With `value_is_secret`, one with `type="password"`. If it is `multiline`, a `textarea` |
+| `form_role = 2` and `checked` | An `input` with `type="checkbox"` |
+| `form_role = 2` and `selection` or `multi_date` | A `select`. The values in the `ControlState` are its selected options, in this order |
+| `form_role = 2` and `numeric` | An `input` with `type="range"` |
+| `form_role = 2` and `date` | An `input` with `type="datetime-local"`, `"date"` if it is `day_only`, or `"time"` if it is `time_only` |
+| `form_role = 2` and `color` | An `input` with `type="color"` and `alpha` |
+| `form_role = 3` | A `button`. But without `type="submit"` or `type="reset"`, it has `type="button"`, and not `submit` as in HTML |
+| `form_role = 0`, or `3` with `type="button"`, and one of `file_modifiers` in the `style` attribute | An `input` with `type="file"` |
+| `disabled` on any element (§3.4) | A `fieldset` with `disabled` around everything in it |
+
+- The attributes in VML 6.5 have the same names in every dialect. So the engine reads them itself, and the manifest does not list them.
+- **`hidden`:** A control that has the attribute `hidden` itself is never checked, does not count for the Return key, and can have the name `_charset_`, as with `type="hidden"` in HTML. In all else it stays what the table says. If only an element around it has `hidden`, it is a control like any other.
+- **Ranges:** A number or a date is never outside of its range (§3.4), so it is never wrong because of it. A value between two steps stays where it is, because the toolkit shows it there. Only a text with `type="number"` can have one of these mistakes.
+- **Scripts** find the properties and methods of the element in the right column, but not its class. `type` is the word that HTML has for it, such as `checkbox`, `range` or `select-one`. The engine does not know the choices of a selection. So there is no `options`, and it does not check whether there is a choice for a value. For `required`, a single empty value counts as nothing, like the placeholder of a `select`.
+- An element that a script defines with `customElements.define` and `formAssociated` takes part as in the standard. Its class extends `VMLElement`.
+- `elements` returns a `VMLFormControlsCollection`, a subclass of `HTMLCollection`. Interfaces without HTML in their name are the ones of the standard: `FormData`, `SubmitEvent`, `FormDataEvent`, `ValidityState`, `RadioNodeList` and `ElementInternals`. Where one of them names an `HTMLElement`, as `submitter` does, it is an `Element` here.
+
+#### The Text in a Field and Its Value
+
+The `ControlState` has the text that stands in the field. What a script and the form get can be different:
+
+1. With `type="email"` and `type="url"`, the engine takes the spaces around the value away, as the standard says. But it MUST NOT send this value as the answer to an edit, because letters would vanish while the user types.
+2. With `type="number"`, a client sends a number like `1234.5`, whatever the number format of the user is, and shows it in that format. It sends no positions with it. Anything else, such as a single `-`, it sends as it was typed. Then the value is empty, and the control has `badInput`.
+3. A format of the dialect, such as `format="percent"` in SwiftUI, stays in the client in the same way. The `ControlState` has the value: `0.25`, and a date as in §3.4.
+
+#### The Return Key
+
+A client sends the same with and without a form (§4.2). When `submit` comes from a text control that belongs to a form, the page does not hear it. Instead, the engine submits the form implicitly from this control, as the standard says: it clicks the first submit button. Without one, it submits the form if no other field counts. So the page hears one `submit`, from the form, with the right `submitter`.
+
+- The fields that count are the text controls that are not `multiline` and do not have `hidden` themselves.
+- If the page cancels the `keydown` of this key, nothing happens (§4.2).
+- If the same key also presses a button, such as one with `keyboardShortcut(.defaultAction)` in SwiftUI, the client MUST send only the `activate` of the button. Otherwise the form would be sent twice.
+- Without a form, the page hears `submit` from the control, as a `CustomEvent`. The `submit` of a form is always a `SubmitEvent`.
+
+#### Wrong Values
+
+When the values of a form are checked before it is sent, or when a script calls `reportValidity()`, the engine sends `CRANE_EVENT_INVALID_CONTROLS`. It has every wrong control whose `invalid` event the page has not cancelled. If there is none, the engine sends nothing. The event comes after the commits with all that the page has changed until then, so that a page can first open what is closed.
+
+1. The client takes the first control that it can show. It scrolls to it, also if it has to build the row of a long list first. It gives it the focus if it can have one, and reports that with `focus`. It shows the message at the control, or in an alert where the platform has no better place. A screen reader goes to the control, too, and reads the message.
+2. The message stays until the user changes the value or leaves the control, until the element goes, or until the next event of this kind in the tab. The engine sends one with `count = 0` when the control is no longer wrong without an edit by the user, for example after `reset()`.
+3. A client cannot show a control if it, or an element around it, has `hidden`, if it is in a sheet, a section, a tab or another view that is not open, or if a sheet or a cover is on top of it. It MUST NOT open or close anything by itself, because only the page decides that. For each of these controls it emits `FYRE-FORM-001`.
+
+**The texts** come from the client, because it speaks the language of the user, and scripts read them with `validationMessage`. The client MUST give all of them in `validation_messages`. The engine puts the values in the place of the names in braces, and writes numbers for the `locale` of the window. Each text has to fit every number, because there are no plural forms. If a control has several mistakes, the first one in this table counts. A text from `setCustomValidity()` comes before all of them.
+
+| Key | The mistake | Names |
+|---|---|---|
+| `badInput` | The text is no number | |
+| `valueMissing` | A text is empty | |
+| `valueMissing.checked` | A toggle is off | |
+| `valueMissing.selection` | Nothing is selected | |
+| `valueMissing.files` | No file is chosen | |
+| `typeMismatch.email` | The text is no email address | |
+| `typeMismatch.url` | The text is no address with a scheme, such as `https:` | |
+| `patternMismatch` | The text does not fit the `pattern` | |
+| `patternMismatch.title` | The same, and the control has a `title` | `{title}` |
+| `tooLong` | The text is too long | `{maxlength}`, `{length}` |
+| `tooShort` | The text is too short | `{minlength}`, `{length}` |
+| `rangeUnderflow` | The number is too low | `{min}` |
+| `rangeOverflow` | The number is too high | `{max}` |
+| `stepMismatch` | The number is between two steps | `{nearest}`: the nearest number that is right |
+
+#### Where a Form Is Sent
+
+1. **Addresses:** A form can go to `https`, `http` and `mailto`, which the system opens (§9.1). With every other scheme, nothing is sent. Neither is a `post` to `http`, unless the page itself comes from `http` on the same computer (§5.3).
+2. **`get` to another website** is a link: the engine sends `CRANE_EVENT_OPEN_URL` with `target = 0` (§9.1).
+3. **`post` to another website:** The engine sends the data and looks at the answer. A redirect to one of the app's own sites navigates the tab. A redirect to another website ends in `CRANE_EVENT_OPEN_URL` with `target = 0`. But if the data has to go on with it, as with `307` and `308`, the engine sends it there itself first, and looks at that answer. A page is not shown, and nothing changes for the user.
+4. **An own site** can answer with `422` and the same form, to say what is wrong: a page is shown whatever its status is (§9.1).
+5. **`target`:** `_self`, `_parent` and `_top` are the tab itself. `_blank` or any other name opens the answer as `window.open` does (§9.1), but only with `get`, and only if no control with `value_is_secret` is part of the data. Otherwise, the answer comes in the same tab, because a new window only gets an address.
+
+Whenever the engine does not do what the page has asked for, it says why with `CRANE_EVENT_CONSOLE`, as an error.
+
+#### Never Twice Without Asking
+
+An engine MUST NOT send a `post` a second time without asking the user, because an order could then happen twice. It asks with `CRANE_EVENT_DIALOG_REQUEST` and `kind = 4` (§9.2):
+
+- when the user or a script reloads a page that came from a `post`,
+- when the user presses "Retry" after such a navigation has failed: `retry(tabID, true)`,
+- when the user goes back to such a page, and the engine has neither the page (§9.1) nor its answer in the cache.
+
+If the user says no, everything stays as it is. After "back", the engine then sends `CRANE_EVENT_NAVIGATION_FAILURE`, which brings the page back that the user had left (§9.1). `retry(tabID, false)`, which a client calls when the network returns, never sends a `post` and never asks. The data is only in memory. A window that the system restores opens the address with `get`.
+
+#### `method="dialog"`
+
+The engine checks the values, the page hears `submit`, and the engine sends `CRANE_EVENT_DISMISS`. The client closes the innermost sheet, cover, popover, inspector, alert or confirmation dialog around the form, as if the user had closed it. It does so even where the user cannot, as with `interactiveDismissDisabled()` in SwiftUI. It sends `dismiss` with `is_from_user = false`, and puts the `return_value` into `detail`, if there is one (§4.2). As always, it changes no attribute itself.
+
+- If it has closed in the meantime, as an alert does after every tap, the client does nothing.
+- If a navigation has opened the sheet or the cover (§9.2), closing it goes back in the history, as always. Then nobody hears the `return_value`.
+- If there is nothing around the form, nothing happens.
+
+#### Files
+
+- The user chooses files with one of `file_modifiers` (§3.4), such as `fileImporter` or `photosPicker`. The client sends the event of the modifier as always, with the files in `detail` (§8.2), and nothing more. If the element is a file field with a form, the engine makes these files its value, also when there are none any more, because the user has taken all photos away. An event with `success = false`, or only with texts, changes nothing. Files that the user drops or pastes on the same element count, too.
+- The page first hears `input` and `change` from the element, and then the event of the modifier. The event of `photosPicker` is a `change` itself, so the page hears only this one.
+- A script finds the files in the property `files` of the element, and can set it, as on a file field in HTML. `reset()` takes the files away.
+- While the engine sends the form, it reads the files with `fyre.files` `read` (§8.2). If one of them is no longer there, it sends nothing but `CRANE_EVENT_NAVIGATION_FAILURE`.
+- The files stay as long as the page (§8.2). When it is built again, for example after a reload or in a restored window, there are none.
+
+#### What a Client Does by Itself
+
+- **`maxlength`:** A text takes no more characters than that, also from the clipboard. It counts UTF-16 code units, as a script does. A word that the user composes with an input method is only cut when it is finished.
+- **`readonly`** on a text or a date: the user can read, select and copy the value, but not change it.
+- **`type`** chooses the on-screen keyboard. **`autocomplete`** of the control, or else of its form, says what the system can offer, such as a name or a saved password, and with `off` it offers nothing. A modifier for the same thing wins, such as `keyboardType` or `textContentType` in SwiftUI.
+
 ---
 
 ## 5. VML Client-Side Parsing, Sanitization & Responsibility Boundary
@@ -854,6 +992,7 @@ Conformant clients backed by Crane or `crane-mock` MUST NOT write a duplicate ge
 |---|---|---|
 | Full VML XML 1.0 tokenization, entity decoding, XXE/DTD rejection, `<vml>`/`<head>`/`<body>` envelope parsing | **Crane / `crane-mock`** | Exposed via `crane_vml_parse_ex` and `LocalVMLMockHost` |
 | Live DOM tree, `<script>` execution, incremental diff generation, `RenderCommit` emission | **Crane / `crane-mock`** | Native client only mirrors `RenderOp`s |
+| What belongs to a form, whether its values are right, and what it sends (§4.5) | **Crane / `crane-mock`** | The client shows what is wrong |
 | Cold-start Tier-2 / Tier-3 `<head>` lifecycle template parsing before engine/network boot | **Client calling `crane_vml_parse_ex(..., extract_envelope = true)`** | Reuses `crane-mock`'s exact XML/VML parser — zero duplicate XML parser! |
 | Attribute value typing & bounds sanitization (`NaN`, `±Inf`, ranges, URL schemes) | **Native Client (`SafeAttributes`)** | Emits `FYRE-ATTR-001` on invalid values. The engine reads and reports the value and the range of a control (§3.4) |
 | Exact case-sensitive tag lookup, typo suggestions, slot lookup, view fault isolation | **Native Client (`FyreElementRegistry` & Renderer)** | Emits `FYRE-TAG-001..004`, `FYRE-VIEW-001..002` |
@@ -876,6 +1015,7 @@ Native UI toolkits frequently assert, trap, or exhibit undefined layout behavior
    |---|---|
    | A page (`<NavigationLink>`, a deep link, a restored session) | The app's own sites (§9.1) |
    | `<Link>` | `https`, `http`, `mailto`, `tel` |
+   | `<WebForm>`, checked by the engine (§4.5) | `https`, `http`, `mailto` |
    | `<ShareLink>`, `fyre.share` | `https`, `http` |
    | An image | `https`, and `data:` with a raster image |
    | A font | `https`, and `data:` with a font |
@@ -892,7 +1032,7 @@ Native UI toolkits frequently assert, trap, or exhibit undefined layout behavior
    - The name of a file on disk (temporary files, caches) MUST come from the validated content or from a hash, never from an address. In the rewrite of a custom scheme (§4.4), `.` and `..` segments are refused.
    - Every `<Link>` handler MUST make this check **before** it hands the address to the system.
 5. **Strict Boolean Attribute Semantics (VML §3.4):** The engine reads and reports the booleans that hold the value of a control (§3.4). The client does it for all others:
-   - *Presence booleans* (`disabled`, `hidden`, `checked`, `required`, `readonly`, `multiple`, plus `autofocus`, `decorative`, `rich`): `false` when absent or explicitly `"false"` or `"0"`; `true` when present with `""`, `"true"`, `"1"`, or matching attribute name (any other value emits `FYRE-ATTR-001` and falls back to `false`).
+   - *Presence booleans* (`disabled`, `hidden`, `checked`, `required`, `readonly`, `multiple`, `novalidate`, `formnovalidate`, plus `autofocus`, `decorative`, `rich`): `false` when absent or explicitly `"false"` or `"0"`; `true` when present with `""`, `"true"`, `"1"`, or matching attribute name (any other value emits `FYRE-ATTR-001` and falls back to `false`).
    - *Explicit-value booleans* (`isOn`, `isPresented`, `isExpanded`, `animate`, `showsIndicators`, `aria-hidden`, `aria-disabled`, `aria-selected`, `aria-expanded`): parse `"true"` / `"1"` as `true` and `"false"` / `"0"` as `false` (any other value emits `FYRE-ATTR-001` and falls back to the element's default).
 
 ### 5.4 Case-Sensitive Tag Lookup, Fault Isolation & Covered Pages
@@ -914,12 +1054,13 @@ Native UI toolkits frequently assert, trap, or exhibit undefined layout behavior
 
 ### 5.5 Passwords
 
-What a user types into a `<SecureField>` stays between the field and the script of the page:
+What a user types into a `<SecureField>` stays between the field, the script of the page, and the server that a form sends it to:
 
 1. It travels only in the `ControlState` of `edit_control` and `set_control_state`. As in a browser, it never becomes the `value` attribute.
 2. The client and the engine MUST leave it out of diagnostics, logs, the DevTools, the MCP server and saved state. A tree that they show to somebody has `•••` in its place, whatever its length. The same holds for a `nonce`, for the `content` of a `<meta>`, and for the `value_attributes` (§3.4) of an element with the `hidden` attribute.
 3. Neither `attr()` nor a selector sees it ([VSS, Section 8.3](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md#83-attr-dom-attribute-substitution-vss-core)).
 4. The client lets go of the text when another page covers the page (§9.1), and when the field goes. The covered page shows as many dots as before. After "back", the field has the text that the engine sends.
+5. A form with `get` writes it into the address, as in HTML. Whenever the engine tells the client this address, it MUST leave out the query: in navigation events, in `reset_document`, in failures and in calls. So the password is in no history, no log and no saved window, and it goes to no other device. The engine MUST NOT write the whole address or the answer to a disk, either. Only the browser gets the whole address, if the form goes to another website.
 
 ---
 
@@ -998,7 +1139,7 @@ A core promise of Fyre is that applications can extend any native client with pr
 
 Every client MUST allow host applications to register custom native UI views on `FyreElementRegistry` (and forward convenience wrappers on `FyreEngine`):
 
-1. **Exact PascalCase Registration & Boot Manifest Inclusion:** Registering a custom view accepts the exact case-sensitive `tagName`, an optional `ElementDescriptor` (carrying `observedAttributes`, `formAssociated`, `controlStateSchema`, `defaultAriaRole`, `templateSlots`, `contextSpecificModifiers`, `jsProperties`, `jsMethods`, `dispatchedEvents`), and a native builder/renderer closure. Registration MUST occur before `FyreEngine.start()` (§3.5), MUST reject reserved lowercase envelope tags (§3.2), and MUST be included in the boot-time `DialectManifest` published to the engine host.
+1. **Exact PascalCase Registration & Boot Manifest Inclusion:** Registering a custom view accepts the exact case-sensitive `tagName`, an optional `ElementDescriptor` (carrying `observedAttributes`, `formRole`, `controlStateSchema`, `defaultAriaRole`, `templateSlots`, `contextSpecificModifiers`, `jsProperties`, `jsMethods`, `dispatchedEvents`), and a native builder/renderer closure. Registration MUST occur before `FyreEngine.start()` (§3.5), MUST reject reserved lowercase envelope tags (§3.2), and MUST be included in the boot-time `DialectManifest` published to the engine host.
 2. **Fault Isolation (`FYRE-VIEW-001`):** Throwing/panicking view builders MUST be caught at the node boundary and isolated (`FYRE-VIEW-001`).
 3. **Pre-Boot Override:** Re-registering an existing tag name before `start()` replaces the active builder (latest wins), allowing applications to override built-in views cleanly before the dialect manifest is frozen at boot.
 
@@ -1162,11 +1303,12 @@ A page never learns where a file is, because the path can contain names of peopl
 
 - `id` is random. It works only for the page that got it, and only for as long as the user can come back to this page (§9.1). Then the client lets go of the file.
 - `name` is the last part of the path, `type` the MIME type or `""`, and `size` the number of bytes.
-- File records come from `fyre.filePicker`, and in the event of a modifier that takes a drop, a paste or a chosen file (in SwiftUI `onDrop`, `dropDestination`, `onInsert`, `pasteDestination`, `onPasteCommand`, `importsItemProviders`, `importableFromServices`, `<PasteButton>` and `fileImporter`). Its `detail` is `{"files": [file record], "text": string[]}`, plus what the modifier adds, such as the place of the drop. A folder is not a file, so the client leaves it out.
+- File records come from `fyre.filePicker`, and in the event of a modifier that takes a drop, a paste or a chosen file (in SwiftUI `onDrop`, `dropDestination`, `onInsert`, `pasteDestination`, `onPasteCommand`, `importsItemProviders`, `importableFromServices`, `<PasteButton>`, `fileImporter` and `photosPicker`). Its `detail` is `{"files": [file record], "text": string[]}`, plus what the modifier adds, such as the place of the drop. A folder is not a file, so the client leaves it out.
 - What a page offers to a drag, the clipboard or a service of the system is a text, a web address or an image of the app, and never a file of the user.
-- In JavaScript, the engine puts a `File` object in the place of each file record. So a page uploads it as on the web: with `fetch`, in a `FormData`, or with its framework. When the page reads the content, the engine calls `fyre.files` `read`.
+- In JavaScript, the engine puts a `File` object in the place of each file record. So a page uploads it as on the web: with `fetch`, in a `FormData`, with its framework, or with a `<WebForm>` (§4.5). When the page reads the content, or a form sends it, the engine calls `fyre.files` `read`.
 - `fyre.files` comes and goes with `fyre.filePicker`. Without them, drops and pastes only carry texts.
-- A modifier that opens a dialog for files by itself, such as `fileImporter`, `fileExporter` and `fileMover`, MUST only work if the app has registered `fyre.filePicker`. Otherwise it does nothing and emits `FYRE-CALL-001`. The `detail` of its event has `success` (`bool`). It never has the error of the system, which can name a folder. The `file` of `fileMover` is the `id` of a file record.
+- A modifier that opens a dialog for files by itself, such as `fileImporter`, `photosPicker`, `fileExporter` and `fileMover`, MUST only work if the app has registered `fyre.filePicker`. Otherwise it does nothing and emits `FYRE-CALL-001`. The `detail` of its event has `success` (`bool`). It never has the error of the system, which can name a folder. The `file` of `fileMover` is the `id` of a file record.
+- `photosPicker` has no name for its event, because SwiftUI only has the binding `selection` there. So it sends `change`, as other modifiers with a binding do. Its `detail` also has the `attribute` that `selection` names, and the `value` that this should have now: the `id` of the file record, or a list of them if the user can choose several photos. When the dialog opens, the photos that the attribute names are selected. If a photo cannot be loaded, for example without a network, `success` is false, there are no files, and `value` is the old one.
 
 #### Tier A — Built-In Privacy-Safe Capabilities (MAY Ship in Layer 2 Core)
 These capabilities require zero static App Store / Play Store privacy usage-description keys (`Info.plist` / `AndroidManifest.xml` dangerous permissions) in the core library. A client registers them by default, on every platform where they work. An app can leave some of them out.
@@ -1175,7 +1317,7 @@ These capabilities require zero static App Store / Play Store privacy usage-desc
 |---|---|---|
 | **`fyre.clipboard`** | `read({})` → `{"text": string\|null}`<br>`write({"text": string})` → `{"ok": true}` | `UIPasteboard` / `NSPasteboard` / `ClipboardManager` / `QClipboard` / GTK `Clipboard` / OSC 52 terminal clipboard. `read` is rejected with `NotAllowedError` if there is a text, and the user or the system does not hand it over. |
 | **`fyre.files`** | `read({"id": string, "offset": number, "length": number})` → the bytes, as an `ArrayBuffer`<br>`save({"name": string, "type"?: string, "text"?: string, "base64"?: string})` → `{"saved": bool}` | Comes with `fyre.filePicker`. `read` gives at most 1 MiB for each call, and less at the end of the file. `NotFoundError` for an unknown `id`, `NotReadableError` if the file is gone. `save` takes either `text` or `base64`, and answers with `DataError` otherwise. It uses only the last part of a `name` that is a path. It shows the dialog in which the user chooses the place. The page does not learn it. |
-| **`fyre.filePicker`** | `pick({"accept"?: string[], "multiple"?: bool, "source"?: "files"\|"photos"})` → `{"files": [file record], "cancelled": bool}` | `photos` shows the photo library where the system has a picker for it, which needs no permission. User-initiated picker ONLY (`UIDocumentPickerViewController`, `NSOpenPanel`, `OpenDocument`, `QFileDialog`, XDG portal, interactive TUI file selector). **Arbitrary directory `"list"` methods are STRICTLY FORBIDDEN!** A picker that fails is an `OperationError`, and not `cancelled`. |
+| **`fyre.filePicker`** | `pick({"accept"?: string[], "multiple"?: bool, "source"?: "files"\|"photos"})` → `{"files": [file record], "cancelled": bool}` | `photos` shows the photo library where the system has a picker for it, which needs no permission. A `source` that the system does not have, such as `files` on watchOS, is a `NotFoundError`. User-initiated picker ONLY (`UIDocumentPickerViewController`, `NSOpenPanel`, `OpenDocument`, `QFileDialog`, XDG portal, interactive TUI file selector). **Arbitrary directory `"list"` methods are STRICTLY FORBIDDEN!** A picker that fails is an `OperationError`, and not `cancelled`. |
 | **`fyre.share`** | `share({"title"?: string, "text"?: string, "url"?: string})` → `{"shared": bool, "cancelled"?: bool}` | System share sheet (`UIActivityViewController`, `NSSharingServicePicker`, Android `Intent.ACTION_SEND`, XDG portal). When `url` is provided, it **MUST pass a strict `http`/`https` allowlist; `file://` (and `javascript:`/`intent://`) is STRICTLY FORBIDDEN** (`FYRE-ATTR-001`, answered with `DataError`). `DataError` also if there is no title, no text and no address. |
 | **`fyre.haptics`** | `trigger({"style": "light"\|"medium"\|"heavy"\|"selection"\|"success"\|"warning"\|"error"})` → `{"ok": true}` | `UIImpactFeedbackGenerator` / `UINotificationFeedbackGenerator` / `NSHapticFeedbackManager` / `HapticFeedback` / terminal visual/BEL feedback |
 
@@ -1204,7 +1346,7 @@ Only genuinely implemented capabilities backed by real OS/terminal I/O are adver
 | Capability | `fyre-swiftui` | `fyre-jetpack` | Desktop GUI (`fyre-qt`, `fyre-gtk`, `fyre-iced`, `fyre-gpui`, `fyre-dear-imgui`) | Embedded (`fyre-lvgl`) | TUI (`fyre-ratatui`, `fyre-bubbletea`) |
 |---|---|---|---|---|---|
 | **`fyre.clipboard`** | Built-in (`UIPasteboard` / `NSPasteboard`) | Built-in (`ClipboardManager`) | Built-in (`QClipboard` / GTK / OS clipboard) | Skipped (no OS clipboard on embedded) | Built-in (OSC 52 terminal clipboard) |
-| **`fyre.filePicker`** | Built-in (`UIDocumentPicker` / `NSOpenPanel`; skip tvOS/watchOS) | Built-in (`OpenDocument`; skip Wear/TV) | Built-in (`QFileDialog` / XDG portal / native picker; `pick` only) | Skipped (no arbitrary file picker) | Built-in (interactive TUI `pick` modal; `"list"` forbidden) |
+| **`fyre.filePicker`** | Built-in (`UIDocumentPicker` / `NSOpenPanel` / `PhotosPicker`; only photos on watchOS; skip tvOS) | Built-in (`OpenDocument`; skip Wear/TV) | Built-in (`QFileDialog` / XDG portal / native picker; `pick` only) | Skipped (no arbitrary file picker) | Built-in (interactive TUI `pick` modal; `"list"` forbidden) |
 | **`fyre.share`** | Built-in (`UIActivityViewController` / `NSSharingService`) | Built-in (`Intent.ACTION_SEND`) | Built-in where OS share portal exists; else omitted (`http`/`https` URLs only) | Skipped | Skipped (no OS share sheet) |
 | **`fyre.haptics`** | Built-in (`UIImpactFeedbackGenerator` / `NSHapticFeedbackManager` / `WKInterfaceDevice`) | Built-in (`HapticFeedback` / `Vibrator`) | Skipped unless haptic hardware exists | Target-dependent haptic driver | Built-in (terminal BEL / visual flash) |
 | **`fyre.geolocation`** | Opt-in `FyreLocation` (`CoreLocation`) | Opt-in `:fyre-location` (`FusedLocationProvider`) | Opt-in `fyre-location` (`QtPositioning` / GeoClue / CoreLocation — never fake coords!) | Target-dependent opt-in GPS driver | Skipped (no GPS hardware) |
@@ -1240,11 +1382,12 @@ Every `FyreTabSession` owns a `NavigationCoordinator` synchronized with Crane's 
    - When the user comes back, the client changes only what is different. An element is the same if it has the same kind, tag and `id` at the same place, even if its node ID is new. It keeps its view, and with it the scroll position and the keyboard.
    - After `same_document_traverse`, a script or a server often needs a moment to bring the page back. So the page that the user has left with "back" gives way at once, and the one below stays as it was until the next commit, but no longer than one second.
    - The client keeps the last **16** pages. An older one is empty until the engine sends it again.
-   - The engine keeps the last 8 pages of all tabs for ten minutes, the last 3 when memory is short, and none when it is critical. A page goes with its entry in the history. While it waits, nothing in it changes. When it comes back, its styles fit the window and the stylesheets of that moment, no element is hovered or pressed, and the same one has the focus. The engine sends all its fonts again (§4.2). A page that the engine no longer has is built again, with new node IDs.
+   - The engine keeps the last 8 pages of all tabs for ten minutes, the last 3 when memory is short, and none when it is critical. A page goes with its entry in the history. While it waits, nothing in it changes. When it comes back, its styles fit the window and the stylesheets of that moment, no element is hovered or pressed, and the same one has the focus. As in a browser, a control with `autocomplete="off"`, of its own or of its form, has the value of its attributes again. The engine sends all its fonts again (§4.2). A page that the engine no longer has is built again, with new node IDs.
 4. **Navigation Watchdogs & Error Banner (`FYRE-NAV-001`..`003`):**
    - If a pushed navigation destination or modal sheet fails to mount within the watchdog timeout (e.g., blocked by a colliding host presentation), emit `FYRE-NAV-001`.
    - If a popped destination remains mounted after `pop` / `popToRoot`, emit `FYRE-NAV-002`.
-   - When a navigation fails while a healthy `<body>` is already visible (`CRANE_EVENT_NAVIGATION_FAILURE`), surface a non-blocking error banner (with Retry and Dismiss actions) and emit `FYRE-NAV-003` instead of destroying the user's current screen. If the client has already gone back when the engine reports the failure, it MUST show the pages, the sheet or the cover again that the user had left, usable as before, with the banner.
+   - The engine shows a page whatever its status is, as a browser does. So a server can say in its own words that something is not there (`404`) or that a value is wrong (`422`). An error status without a page is a failure (`CRANE_EVENT_NAVIGATION_FAILURE` with this status). So is every answer that is not VML, whatever its status is, such as `200` with the HTML page of a proxy, because Fyre renders no HTML. Only `204` and `205` change nothing on the screen, as in a browser.
+   - When a navigation fails while a healthy `<body>` is already visible (`CRANE_EVENT_NAVIGATION_FAILURE`), surface a non-blocking error banner (with Retry, which calls `retry(tabID, true)`, and Dismiss) and emit `FYRE-NAV-003` instead of destroying the user's current screen. If the client has already gone back when the engine reports the failure, it MUST show the pages, the sheet or the cover again that the user had left, usable as before, with the banner.
 5. **The App's Own Sites:**
    - An app has a list of **own sites**: the origin (scheme, host and port) of the first address that it opens, and every origin that its developer adds. An app that can start with any of its sites, for example in a restored window, MUST add all of them. An own site MUST be `https`. `http` counts only for `localhost`, `127.0.0.1` and `[::1]`.
    - Only own sites are shown in the app. Every other website opens in the browser of the system, where the user sees its address. A page of another site could look exactly like the app.
@@ -1255,6 +1398,8 @@ Every `FyreTabSession` owns a `NavigationCoordinator` synchronized with Crane's 
    |---|---|---|
    | `<Link>`, also inside `<Text>` | Opens in the browser | Opens in the browser |
    | `<NavigationLink>` | Navigates the tab | Opens in the browser |
+   | A form with `get` | Navigates the tab | The engine sends `CRANE_EVENT_OPEN_URL` with `target = 0` |
+   | A form with `post` | Navigates the tab | The engine sends the data, and the answer decides (§4.5) |
    | A script or a redirect | Navigates the tab | The engine ends the navigation and sends `CRANE_EVENT_OPEN_URL` with `target = 0` |
    | `window.open` | The engine sends `CRANE_EVENT_OPEN_URL` with `target = 1` | The same with `target = 0` |
 
@@ -1273,9 +1418,10 @@ Every `FyreTabSession` owns a `NavigationCoordinator` synchronized with Crane's 
    - `3 = sheet` (present destination in a native modal sheet; dismissing via swipe/Escape syncs `history.back()` to the engine)
    - `4 = full_screen_cover` (present destination in an opaque full-screen cover distinct from `sheet`; dismissing syncs back to history)
    - `5 = pop_to_root` (unwind stack to root entry)
-2. **FIFO Pending Dialog Queue (`alert`, `confirm`, `prompt`):**
-   - Incoming `CRANE_EVENT_DIALOG_REQUEST` payloads (`kind: 0=alert, 1=confirm, 2=prompt`) MUST be enqueued in a strict FIFO `pendingDialogs` queue keyed by `requestID: u64`.
+2. **FIFO Pending Dialog Queue (`alert`, `confirm`, `prompt`, and "Send again?"):**
+   - Incoming `CRANE_EVENT_DIALOG_REQUEST` payloads (`kind: 0=alert, 1=confirm, 2=prompt, 4=send a form again`) MUST be enqueued in a strict FIFO `pendingDialogs` queue keyed by `requestID: u64`. `3` is `beforeunload`, which no client shows yet.
    - `origin` is the site that asks. If the app has more than one own site (§9.1), the client MUST show its host in the dialog.
+   - With `kind = 4`, `message` and `default_text` are empty, because the question does not come from the page. The client asks in its own words, in the language of the user, whether to send the data of the form a second time, and says that something can then happen twice, such as an order (§4.5). `accepted` means yes.
    - A dialog MUST appear above everything that the page has open, also above a sheet, a cover or a popover that a modifier has opened.
    - Only its buttons answer a dialog. If the content that shows it closes, the client MUST NOT answer, and shows the dialog in what is left.
    - Only the head dialog is presented natively at a time. When the user confirms, cancels, or submits prompt text, the client invokes `host.respondDialog(requestID, DialogResponse{ accepted, text })`, dequeues the exact matching `requestID`, and advances to the next queued dialog.
@@ -1298,6 +1444,8 @@ Per [VML §5.4](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#54-fo
 3. **Tier 3 (`bundled`):** App-bundled VML file registered via `registerBundledVML(...)` / `Bundle.main` / Android `assets`, guaranteeing branded offline UX on a fresh install with zero connectivity.
 4. **Tier 4 (`builtIn`):** Minimal native toolkit fallback UI used **ONLY** when Tiers 1–3 do not supply `kind`.
 
+**When `error` Is Shown:** Only when a navigation has failed (§9.1). A page with an error status is shown itself, and the lifecycle templates in its `<head>` count like those of every other page.
+
 **Styles of a Lifecycle Template:** A template can be shown before the engine has started, when no stylesheet can be read. So the engine sends each template with its finished `resolved_styles`, and the client saves them with it. The styles in a bundled file (Tier 3) come from `style` attributes only.
 
 **What a Lifecycle Template Can Do:** It shows something, and offers the three actions of [VML, Section 5.6](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#56-offline-local-actions--dynamic-error-context): `retry`, `reload` and `back`. Links, text fields and all other controls in it do nothing, and its events go nowhere. That includes everything that talks to the system by itself, such as sharing, pasting, signing in, dragging and the dialogs for files. People can still select and copy its text, for example the number of an error. It loads nothing from the network: it can show symbols, images of the app and `data:` images.
@@ -1316,14 +1464,14 @@ Per [VML §5.4](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#54-fo
      - `automatic` (default) and `overlay` render as a non-blocking overlay while keeping `<body>` visible underneath.
      - `replace` renders an opaque full-screen cover **while keeping `FyreNodeStore` alive in memory underneath**, so scroll position and form state snap back intact on recovery or `action="back"`.
 3. **Zero-JS Declarative Offline Hooks (Active ONLY Inside Lifecycle Templates):**
-   - `<Button action="retry">` — Retries the last failed navigation URL (or reloads/re-opens tab).
+   - `<Button action="retry">` — Calls `retry(tabID, true)`: the engine repeats the last navigation that has failed, or reloads the page if none has. Before it sends a form a second time, it asks (§4.5). If there is no tab yet, the client opens it again.
    - `<Button action="reload">` — Reloads the active tab session.
    - `<Button action="back">` — Dismisses an uncommitted failure cover over an intact `<body>`, or traverses history backward if no `<body>` is rendered.
    - The elements of a lifecycle template are not elements of the live document. A client MUST NOT send their node IDs to the engine. It drops every other input from such a screen, in-app links included, and emits `FYRE-EVT-002`.
    - `<Text context="errorMessage | statusCode | failedURL">fallback</Text>` — Substitutes the live runtime error string, HTTP status code, or failed URL when non-null; otherwise renders the element's static child text.
 4. **PWA `autoReloadOnReconnect` Policy:**
    - When `FyreReachabilityMonitor` transitions from offline to online:
-     - If `ConnectionState` is `disconnected` or `error` (or a navigation failed while offline), the session SHOULD automatically retry the failed route (when `autoReloadOnReconnect` is enabled, default `true` for failed/disconnected states).
+     - If `ConnectionState` is `disconnected` or `error` (or a navigation failed while offline), the session SHOULD automatically retry the failed route with `retry(tabID, false)` (when `autoReloadOnReconnect` is enabled, default `true` for failed/disconnected states).
      - If `ConnectionState` is already `connected` (e.g., an active offline PWA page), the client MUST NOT blindly force-reload the page unless the host application explicitly opts in.
 
 ---
@@ -1469,6 +1617,7 @@ Every conformant Fyre client MUST emit structured diagnostics (`FyreDiagnosticEv
 | **`FYRE-NAV-002`** | `warning` | `navigation` | Popped navigation destination remained mounted after `pop` / `popToRoot` | Reconcile navigation path and log presenter-hierarchy hint |
 | **`FYRE-NAV-003`** | `warning` / `error` | `navigation` | Navigation load failure, rejected unsafe deep link, or corrupt/oversized `FyreRestorableSessionState` (`> 64 KiB`) | Display non-blocking Retry/Dismiss error banner (if `<body>` exists) or lifecycle `error` template; drop unsafe deep link / stale restore state |
 | **`FYRE-NAV-004`** | `warning` | `navigation` | A page asked for another website or a new window without a tap, or the first address of the app led to a site that is not one of its own (§9.1) | Open nothing; if the tab has shown no document yet, show the lifecycle `error` screen |
+| **`FYRE-FORM-001`** | `error` | `form` | A control has a wrong value, but the client cannot show it, for example in a closed sheet (§4.5). So the user does not see why the form was not sent | Name the control with its `name`, and say what is wrong. Open nothing |
 | **`FYRE-CALL-001`** | `warning` | `capability` | A call was refused because its page is not one of the app's own sites, or because it needs a tap (§7.4, §8.2). Also a modifier that opens a dialog for files in an app without `fyre.filePicker` (§8.2) | Answer the call with `NotAllowedError`. The modifier does nothing |
 | **`FYRE-REG-001`** | `error` | `general` | A view, a modifier or a native function was registered after `FyreEngine.start()` (§3.5) | Change nothing. Name it, and say that it has to be registered before `start()` |
 | **`FYRE-LIFECYCLE-001`** | `warning` | `general` | Tier-2 per-origin `<head>` disk cache corrupted, oversized (`> 128 KiB`), schema mismatch, or I/O read/write failure | Discard corrupt cache entry and fall back seamlessly to Tier 3 (`bundled`) / Tier 4 (`builtIn`) |
@@ -1546,14 +1695,14 @@ Every conformant Fyre client MUST ship an automated test suite covering all **11
 > [!IMPORTANT]
 > **Prohibition of Hollow Conformance Tests:** Tests that only assert `node_count > 0`, `pixels > 1000` (or non-blank pixel counts), hidden/internal controller fields, or a single `reconcile()` pass are strictly **FORBIDDEN** as conformance evidence. Every client MUST prove real multi-frame interactive widget mutation, preserved native widget identity, non-zero rendered geometry bounds, and dual-theme visual fidelity (Category 11).
 
-1. **`FYRE_WIRE_V2` & Bridge Parity (`fyre-tck` Golden Vectors):** Round-trip tests for magic bytes `02 52 59 46` (`0x46595202`), all 14 `RenderOp`s (including `SetControlState.acknowledged_edit_revision`), all 8 `ControlState`s (including UTF-16 code-unit `selection_start`/`selection_end`), all **7 `InputEvent`s (`0..6`; asserting `tag = 7` is rejected!)** with `edit_revision`, `Key` bitmask (`1|2|4|8|16`), and `IME` `phase = 3 (cancel)`, all 12 Host Events (including `CRANE_EVENT_FONT_FACE` `node_id` + raw `opt_bytes`), a commit with an `animation` and with lifecycle templates in `reset_document`, every record of §4.2, physical `CSSEnv` (`top`/`right`/`bottom`/`left`/`keyboard_height`), `UInt64.max` node IDs, IEEE-754 floats, strict UTF-8 rejection on `str` fields, pre-allocation remaining-byte bounds checks, commit-wide `<= 500,000` node budget, exact-consumption trailing-byte rejection, `GeometrySnapshot` hit-testing, and RFC 9110 `Accept` parse/format (confirming `color-scheme` always resolves to concrete `light` or `dark` and canonical 19 `target` tokens).
-2. **`DialectManifest` Boot Registration, Case Sensitivity & 1:1 Manifest Truth:** Round-trip `registerDialectManifest` + `CRANE_QUERY_DIALECT_MANIFEST (14)` + `crane_wire_to_json (6)`; verify pre-start custom views, modifiers, and native functions are frozen at `engine.start()` while runtime capability availability/permissions remain dynamically observable; verify rejection of all **9 exact lowercase reserved envelope tags** (`vml`, `head`, `body`, `title`, `meta`, `link`, `script`, `style`, `template`) via case-sensitive `std.mem.eql` with `CRANE_MOCK_ERR_INVALID_ARGUMENT` + `FYRE-TAG-004`; acceptance of PascalCase `<Link>`, `<Title>`, `<Template>`; exact case lookup vs. O(1) case-insensitive suggestion (`FYRE-TAG-002`); manifest-driven `formAssociated` control-state inference; and **1:1 truth parity** confirming every advertised element, modifier, and capability genuinely renders/executes on the native toolkit (zero stubs, zero parser↔renderer key drift, zero ghost modifiers — §3.4 & §6.4).
+1. **`FYRE_WIRE_V2` & Bridge Parity (`fyre-tck` Golden Vectors):** Round-trip tests for magic bytes `02 52 59 46` (`0x46595202`), all 14 `RenderOp`s (including `SetControlState.acknowledged_edit_revision`), all 8 `ControlState`s (including UTF-16 code-unit `selection_start`/`selection_end`), all **7 `InputEvent`s (`0..6`; asserting `tag = 7` is rejected!)** with `edit_revision`, `Key` bitmask (`1|2|4|8|16`), and `IME` `phase = 3 (cancel)`, all 14 Host Events (including `CRANE_EVENT_FONT_FACE` `node_id` + raw `opt_bytes`), a commit with an `animation` and with lifecycle templates in `reset_document`, every record of §4.2, physical `CSSEnv` (`top`/`right`/`bottom`/`left`/`keyboard_height`), `UInt64.max` node IDs, IEEE-754 floats, strict UTF-8 rejection on `str` fields, pre-allocation remaining-byte bounds checks, commit-wide `<= 500,000` node budget, exact-consumption trailing-byte rejection, `GeometrySnapshot` hit-testing, and RFC 9110 `Accept` parse/format (confirming `color-scheme` always resolves to concrete `light` or `dark` and canonical 19 `target` tokens).
+2. **`DialectManifest` Boot Registration, Case Sensitivity & 1:1 Manifest Truth:** Round-trip `registerDialectManifest` + `CRANE_QUERY_DIALECT_MANIFEST (14)` + `crane_wire_to_json (6)`; verify pre-start custom views, modifiers, and native functions are frozen at `engine.start()` while runtime capability availability/permissions remain dynamically observable; verify rejection of all **9 exact lowercase reserved envelope tags** (`vml`, `head`, `body`, `title`, `meta`, `link`, `script`, `style`, `template`) via case-sensitive `std.mem.eql` with `CRANE_MOCK_ERR_INVALID_ARGUMENT` + `FYRE-TAG-004`; acceptance of PascalCase `<Link>`, `<Title>`, `<Template>`; exact case lookup vs. O(1) case-insensitive suggestion (`FYRE-TAG-002`); manifest-driven control state and `form_role`; and **1:1 truth parity** confirming every advertised element, modifier, and capability genuinely renders/executes on the native toolkit (zero stubs, zero parser↔renderer key drift, zero ghost modifiers — §3.4 & §6.4).
 3. **Calls From a Page (Canonical JSON Schemas):** End-to-end tests exercising `crane_mock_host_emit_call` and `crane_mock_host_respond_call` through the host C ABI / JNI, verifying that a site that is not one of the app's own and a missing tap are refused, exact canonical dot-separated capability IDs (`fyre.clipboard`, `fyre.filePicker`, `fyre.files`, `fyre.share`, `fyre.haptics`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications`), exact §8.2 JSON schemas, rejection of forbidden `fyre.filePicker` `"list"` methods, rejection of `file://` URLs in `fyre.share`, zero hardcoded fake geolocation/motion readings, live OS/terminal I/O wiring, non-blocking execution off the UI thread, and unregistered capability/function error handling.
 4. **2,000-Depth Iterative Stack Safety, DAG Rejection & Repair:** Verify that a missing commit, a commit that cannot be decoded and one that names an unknown node each leave the tree as it was and lead to exactly one `requestResync`, and that the copy is accepted with any newer number (§4.4). Construct, wire-encode, wire-decode, apply (`ResetDocument`), copy, and teardown a **2,000-deep** chain without stack overflow; verify intra-subtree duplicate IDs and shared-reference binary DAGs are rejected cleanly (`FYRE-BRIDGE-001`) in O(N).
 5. **Adversarial VML, URL, Image & Modifier Fuzz Matrix:** Fuzz every registered modifier and `SafeAttributes` parser with `> 32 KiB` inputs, `> 128` chained modifiers, `> 64` nested parens, `> 1,024` AST nodes, `NaN`/`±Infinity`, inverted ranges, unbalanced quotes, forbidden two-way `$`-prefixed binding syntax, disallowed host-language tokens (`struct`, `func`, trailing `{}`), addresses that §5.3 does not allow, such as `file:///etc/hosts`, `javascript:alert(1)`, `intent:`, `data:text/html`, and hosts that hide behind `\`, a tab or a line break (also for a click on a `<Link>`), and `> 4,096 × 4,096` pre-decode image decompression bombs — asserting **zero crashes**, zero unbounded allocation, and expected `FYRE-MOD-*` / `FYRE-ATTR-001` diagnostics.
 6. **VSS Conformance:** External `text/<dialect>+vss` + `@import` `text/vss` + inline `<style>`, `@layer` precedence, `@media` live reactivity via `setClientProfile` (including `dynamic-type`, `theme`, `compositor`, `cols`, `rows`, and canonical `target` tokens), truthful `@supports` with real `crane_supports_probe_fn` signature probing (returning `false` for unimplemented/ghost modifiers), `&` nesting, `--*` inheritance & `var()` fallback, strictly one-way `attr()` (all 9 types), `reset;`, VSS §11 context partitioning (`FYRE-MOD-003`), and interned `style_table` diffs.
 7. **4-Tier `<head>` Lifecycle & Canonical-Origin Isolation:** Verify Tier 1 → Tier 2 → Tier 3 → Tier 4 priority, **strict canonical-origin (`scheme://host[:port]`) partitioning for BOTH Tier 1 AND Tier 2** (verifying navigating `https://a.example` → `https://b.example` never bleeds prior-origin templates), **real VML/VSS rendering of Tiers 1–3 lifecycle templates** (never discarded for hardcoded fallback cards), SHA-256 async off-UI-thread disk persistence (`schemaVersion = 1`, `<= 128 KiB`, `<= 32` origins LRU), non-destructive merge when a page omits lifecycle templates, corrupt cache recovery (`FYRE-LIFECYCLE-001`), `overlay` vs `replace` preserving `FyreNodeStore`, `<Button action="retry|reload|back">`, `<Text context="...">`, and PWA offline-connected non-interference.
-8. **Navigation, Modals, Dialogs & Deep Links:** Stack push/replace/pop/popToRoot, `goHistory` clamping (`±1024`), distinct `sheet` vs `fullScreenCover`, a covered page that keeps its scroll position, its cursor and its views, and sends nothing (`FYRE-EVT-002`), a failed "back" that brings the page before it again, FIFO `pendingDialogs` matched by `requestID`, own sites versus other websites for every row of the table in §9.1, deep-link path-traversal/scheme rejection, and 64 KiB `FyreRestorableSessionState` round-trip.
+8. **Navigation, Modals, Dialogs & Deep Links:** Stack push/replace/pop/popToRoot, `goHistory` clamping (`±1024`), distinct `sheet` vs `fullScreenCover`, a covered page that keeps its scroll position, its cursor and its views, and sends nothing (`FYRE-EVT-002`), a failed "back" that brings the page before it again, FIFO `pendingDialogs` matched by `requestID`, own sites versus other websites for every row of the table in §9.1, a page with an error status, which is shown, an error status without a page and an answer that is not VML, which both fail, deep-link path-traversal/scheme rejection, and 64 KiB `FyreRestorableSessionState` round-trip.
 9. **16-Route Zero-Diagnostic Showcase Sweep & 10k-Row Virtualization:** Programmatically boot the full showcase controller, navigate through all 16 routes (except intentional resiliency triggers on `/resiliency`), render real frames across every route, assert **0 unexpected `FYRE-*` warnings or errors** and non-empty rendered native trees with valid `GeometrySnapshot` frames, and verify 10,000-row virtualized `<List>`/`<Table>` rendering on desktop/mobile/TUI instantiates only visible rows + overscan.
 10. **Concurrency, FFI Safety, DevTools Hardening, Race & Resource Hygiene:** Run under the host ecosystem's race/memory verification tools (`go test -race ./...`, Swift 6 strict concurrency + leak assertions, AddressSanitizer / LeakSanitizer on C++/Rust/Zig, JVM/Android coroutine leak checks), verifying zero-unwind FFI/cgo/JNI callback trampolines (`catch_unwind` / `recover()`), read/write handle lifetime locks against concurrent `destroy()` UAF, GC-cycle callback teardown on `Close()`, off-UI-thread I/O (zero `runBlocking` on Main), deterministic GPU texture / `CssProvider` / `ImFontAtlas` / `URLSession` cleanup, and DevTools/MCP loopback-only bind + 256-bit Bearer token + cross-origin `403` enforcement.
 11. **Real Multi-Frame Interactive UI Verification (MANDATORY — Anti-Hollow-Test Gate):** Drive the real native UI tree / frame loop across multiple interactive frames (NEVER asserting only `node_count > 0`, `pixels > 1000`, hidden controller fields, or a single `reconcile()` pass):
@@ -1568,6 +1717,7 @@ Every conformant Fyre client MUST ship an automated test suite covering all **11
       - Exercise tab switching (including Source Inspector tabs without rebuilding the document tree).
       - Exercise strictly unidirectional modal/sheet/dialog **open (`RenderCommit`) → `Escape`/dismiss (upward `dismiss` DOM event, zero client DOM writeback) → engine commit → reopen** cycles, proving durable unidirectional property sync never bricks controls or popups after first dismissal (§4.4).
       - Exercise lifecycle overlay rendering (`launch`, `connecting`, `disconnected`, `error`) and interactive recovery (`retry`/`reload`/`back`).
+    - **Forms:** Fill in a `<WebForm>` with every kind of control, send it with the submit button and with the Return key, and compare what the server gets with the fixtures of `fyre-tck`. Assert the message at a wrong control, `FYRE-FORM-001` for one in a closed sheet, `reset`, `method="dialog"`, and the question before a `post` is sent again (§4.5).
       - Exercise **live OS window resize** wired to `setViewport()` + `setClientProfile()` (preserving user-selected Light/Dark theme) and assert `GeometrySnapshot` updates with **non-zero finite width/height bounds** (`width > 0 && height > 0`) for mounted interactive controls.
     - **Dual-Theme Visual Inspection:** Capture and visually inspect real rendered screenshots/frames in **BOTH Light and Dark themes**, verifying zero layout clipping, WCAG AA text contrast (`>= 4.5:1`), crisp HiDPI/Retina vector typography (zero 1x blurry bitmap fonts), and true monospace Source Inspector rendering (§10.5).
 
@@ -1584,7 +1734,7 @@ Every conformant Fyre client ships a **16-route interactive showcase** driven en
 | 03 | `/vss` | **View Style Sheets (VSS)** | External `text/<dialect>+vss` + `@import /styles/tokens.vss` (`text/vss`) + inline `<style>`: `@layer`, `@media`, `@supports`, `&` nesting, `var()`, one-way `attr()`, `reset;`, live incremental style diffs |
 | 04 | `/typography` | **Typography & Fonts** | Text hierarchy, weights, truncation, rich inline spans/Markdown, remote `@font-face`/`<FontFace>` loading (or terminal styles on TUI) |
 | 05 | `/buttons` *(or `/controls`)* | **Buttons, Menus & Actions** | Button styles/roles, menus, context actions, activation events, disabled/hover states |
-| 06 | `/forms` | **Forms & Controls** | Strictly unidirectional `TextField`/`TextInput`, `SecureField`, `Toggle`/`Switch`, `Checkbox`, `Slider`, `Stepper`, `Picker`, `DatePicker`/`ColorPicker` syncing via `EditControl` (`edit_revision` / `acknowledged_edit_revision`; NEVER `navigate()` / `ResetDocument`, NEVER two-way client-side binding) |
+| 06 | `/forms` | **Forms & Controls** | Strictly unidirectional `TextField`/`TextInput`, `SecureField`, `Toggle`/`Switch`, `Checkbox`, `Slider`, `Stepper`, `Picker`, `DatePicker`/`ColorPicker` syncing via `EditControl` (`edit_revision` / `acknowledged_edit_revision`; NEVER `navigate()` / `ResetDocument`, NEVER two-way client-side binding), and a `<WebForm>` that sends them, with wrong values, `reset` and files |
 | 07 | `/indicators` | **Indicators & Feedback** | Progress bars, indeterminate spinners, gauges, badges, live status/alert regions |
 | 08 | `/layout` | **Layout & Grids** | Stacks (`VStack`/`HStack` or `Column`/`Row`), grids, spacers, dividers, cards, responsive breakpoints, isolated nested layout scopes |
 | 09 | `/collections` | **Lists, Tables & Collections** | Virtualized scrollable lists (10k-row ready on desktop/mobile/TUI with working mouse-wheel/trackpad scrolling), grouped sections, multi-column `Table`, selection, search/filter, dynamic insert/remove |
