@@ -440,7 +440,7 @@ StateAttribute :=
 
 **How a Value Is Written:** The `ControlState` always has what the user sees, and always writes it in the same way. So a `<WebForm>` sends exactly that (§4.5). A client writes its edits in the same way.
 
-- **A date** is `2026-12-24T18:30`, in the time zone of the user (`tz` in the profile), without seconds. If the control is `day_only`, it is `2026-12-24`, and if it is `time_only`, `18:30`. In an attribute, a date without a time zone means that of the user, too. The engine converts one with a time zone, such as `2026-12-24T17:30:00Z`. A day without a time means midnight. A time without a day is only right if the control is `time_only`.
+- **A date** is `2026-12-24T18:30`, in the time zone of the user (`tz` in the profile), without seconds. If the control is `day_only`, it is `2026-12-24`, and if it is `time_only`, `18:30`. In an attribute, a date without a time zone means that of the user, too. The engine converts one with a time zone, such as `2026-12-24T17:30:00Z`. A day without a time means midnight. A time without a day is only right if the control is `time_only`. When `tz` changes, a value stays as it is.
 - **A number or a date outside of its range** is moved to the nearest end. Of several days, those outside are left out. If the lowest value is above the highest one, the engine swaps them, and sends a warning (see below).
 - **A color** is written as in HTML: `#1a2b3c`, or `color(srgb 1 0.501961 0 / 0.4)` if it is translucent. Each of the four numbers is rounded to a multiple of 1/255, and has at most six digits after the point. The engine writes it like that. A client can send any color of CSS.
 
@@ -882,7 +882,7 @@ The manifest says it (§3.4). For the algorithms of the standard, that means:
 | `form_role = 1` | A `form` |
 | `form_role = 2` and the schema `text` | An `input` with the `type` that the element has. With `value_is_secret`, one with `type="password"`. If it is `multiline`, a `textarea` |
 | `form_role = 2` and `checked` | An `input` with `type="checkbox"` |
-| `form_role = 2` and `selection` or `multi_date` | A `select`. The values in the `ControlState` are its selected options. They are sent in the order of the rows: the engine looks for each one in the `tag` and the `id` of the elements inside. One that it does not find comes at the end |
+| `form_role = 2` and `selection` or `multi_date` | A `select`. The values in the `ControlState` are its selected options. They are sent in the order of the rows: the engine looks for each one in the `tag` and the `id` of the elements inside. One that it does not find comes at the end. A disabled row is not sent, as a disabled `option` in HTML |
 | `form_role = 2` and `numeric` | An `input` with `type="range"` |
 | `form_role = 2` and `date` | An `input` with `type="datetime-local"`, `"date"` if it is `day_only`, or `"time"` if it is `time_only` |
 | `form_role = 2` and `color` | An `input` with `type="color"` and `alpha` |
@@ -912,6 +912,7 @@ A client sends the same with and without a form (§4.2). When `submit` comes fro
 - The fields that count are the text controls that are not `multiline` and do not have `hidden` themselves.
 - If the page cancels the `keydown` of this key, nothing happens (§4.2).
 - If the same key also presses a button, such as one with `keyboardShortcut(.defaultAction)` in SwiftUI, the client MUST send only the `activate` of the button. Otherwise the form would be sent twice.
+- In a `multiline` control with a form, `submit` does nothing.
 - Without a form, the page hears `submit` from the control, as a `CustomEvent`. The `submit` of a form is always a `SubmitEvent`.
 
 #### Wrong Values
@@ -919,7 +920,7 @@ A client sends the same with and without a form (§4.2). When `submit` comes fro
 When the values of a form are checked before it is sent, or when a script calls `reportValidity()`, the engine sends `CRANE_EVENT_INVALID_CONTROLS`. It has every wrong control whose `invalid` event the page has not cancelled. If there is none, the engine sends nothing. The event comes after the commits with all that the page has changed until then, so that a page can first open what is closed.
 
 1. The client takes the first control that it can show. It scrolls to it, also if it has to build the row of a long list first. It gives it the focus if it can have one, and reports that with `focus`. It shows the message at the control, or in an alert where the platform has no better place. A screen reader goes to the control, too, and reads the message.
-2. The message stays until the user changes the value or leaves the control, until the element goes, or until the next event of this kind in the tab. The engine sends one with `count = 0` when the control is no longer wrong without an edit by the user, for example after `reset()`.
+2. The message stays until the user changes the value or leaves the control, until the element goes, or until the next event of this kind in the tab. The engine sends one with `count = 0` as soon as one of the controls in the last event is no longer wrong without an edit by the user, for example after `reset()`.
 3. A client cannot show a control if it, or an element around it, has `hidden`, if it is in a sheet, a section, a tab or another view that is not open, or if a sheet or a cover is on top of it. It MUST NOT open or close anything by itself, because only the page decides that. For each of these controls it emits `FYRE-FORM-001`.
 
 **The texts** come from the client, because it speaks the language of the user, and scripts read them with `validationMessage`. The client MUST give all of them in `validation_messages`. The engine puts the values in the place of the names in braces, and writes numbers for the `locale` of the window. Each text has to fit every number, because there are no plural forms. If a control has several mistakes, the first one in this table counts. A text from `setCustomValidity()` comes before all of them.
@@ -933,7 +934,7 @@ When the values of a form are checked before it is sent, or when a script calls 
 | `valueMissing.files` | No file is chosen | |
 | `typeMismatch.email` | The text is no email address | |
 | `typeMismatch.url` | The text is no address with a scheme, such as `https:` | |
-| `patternMismatch` | The text does not fit the `pattern` | |
+| `patternMismatch` | The text does not fit the `pattern`. A `pattern` that the engine cannot read, or that takes too long, is ignored, and the console says so | |
 | `patternMismatch.title` | The same, and the control has a `title` | `{title}` |
 | `tooLong` | The text is too long | `{maxlength}`, `{length}` |
 | `tooShort` | The text is too short | `{minlength}`, `{length}` |
@@ -943,10 +944,10 @@ When the values of a form are checked before it is sent, or when a script calls 
 
 #### Where a Form Is Sent
 
-1. **Addresses:** A form can go to `https`, `http` and `mailto`, which the system opens (§9.1). With every other scheme, nothing is sent. Neither is a `post` to `http`, unless the page itself comes from `http` on the same computer (§5.3).
+1. **Addresses:** A form can go to `https`, `http` and `mailto`, which the system opens (§9.1). With every other scheme, nothing is sent. Neither is a `post` to `http`, unless the page itself comes from `http` on the same computer (§5.3). The engine MAY refuse an address that is longer than 2 MiB.
 2. **`get` to another website** is a link: the engine sends `CRANE_EVENT_OPEN_URL` with `target = 0` (§9.1).
-3. **`post` to another website:** The engine sends the data and looks at the answer. A redirect to one of the app's own sites navigates the tab. A redirect to another website ends in `CRANE_EVENT_OPEN_URL` with `target = 0`. But if the data has to go on with it, as with `307` and `308`, the engine sends it there itself first, and looks at that answer. A page is not shown, and nothing changes for the user.
-4. **An own site** can answer with `422` and the same form, to say what is wrong: a page is shown whatever its status is (§9.1).
+3. **`post` to another website:** The engine sends the data and looks at the answer. A redirect to one of the app's own sites navigates the tab. A redirect to another website ends in `CRANE_EVENT_OPEN_URL` with `target = 0`. But if the data has to go on with it, as with `307` and `308`, the engine sends it there itself first, and looks at that answer. A page is not shown, and nothing changes for the user. The console says so, also for an error status. If the other website does not answer at all, the engine sends `CRANE_EVENT_NAVIGATION_FAILURE`.
+4. **An own site** can answer with `422` and the same form, to say what is wrong: a page is shown whatever its status is (§9.1). If a form goes to the address of its own page, the answer takes the place of that page in the history (`presentation_hint = 2`), as in a browser. So "back" does not lead to the form as it was before.
 5. **`target`:** `_self`, `_parent` and `_top` are the tab itself. `_blank` or any other name opens the answer as `window.open` does (§9.1), but only with `get`, and only if no control with `value_is_secret` is part of the data. Otherwise, the answer comes in the same tab, because a new window only gets an address.
 
 Whenever the engine does not do what the page has asked for, it says why with `CRANE_EVENT_CONSOLE`, as an error.
@@ -959,7 +960,7 @@ An engine MUST NOT send a `post` a second time without asking the user, because 
 - when the user presses "Retry" after such a navigation has failed: `retry(tabID, true)`,
 - when the user goes back to such a page, and the engine has neither the page (§9.1) nor its answer in the cache.
 
-If the user says no, everything stays as it is. After "back", the engine then sends `CRANE_EVENT_NAVIGATION_FAILURE`, which brings the page back that the user had left (§9.1). `retry(tabID, false)`, which a client calls when the network returns, never sends a `post` and never asks. The data is only in memory. A window that the system restores opens the address with `get`.
+If the user says no, everything stays as it is. After "back", the engine then sends `CRANE_EVENT_NAVIGATION_FAILURE`, which brings the page back that the user had left (§9.1). `retry(tabID, false)`, which a client calls when the network returns, never sends a `post` and never asks. If the page goes while the question is open, the engine sends `CRANE_EVENT_REQUEST_CANCELLED`. The data is only in memory, and an engine MAY drop old data when it needs too much. Then it opens the address with `get`. A window that the system restores opens the address with `get`.
 
 #### `method="dialog"`
 
@@ -974,7 +975,8 @@ The engine checks the values, the page hears `submit` and `formdata`, and the en
 - The user chooses files with one of `file_modifiers` (§3.4), such as `fileImporter` or `photosPicker`. The client sends the event of the modifier as always, with the files in `detail` (§8.2), and nothing more. If the element is a file field with a form, the engine makes these files its value, also when there are none any more, because the user has taken all photos away. An event with `success = false`, or only with texts, changes nothing. Files that the user drops or pastes on the same element count, too.
 - The page first hears `input` and `change` from the element, and then the event of the modifier. The event of `photosPicker` is a `change` itself, so the page hears only this one.
 - A script finds the files in the property `files` of the element, and can set it, as on a file field in HTML. `reset()` takes the files away.
-- While the engine sends the form, it reads the files with `fyre.files` `read` (§8.2). If one of them is no longer there, it sends nothing but `CRANE_EVENT_NAVIGATION_FAILURE`.
+- While the engine sends the form, it reads the files with `fyre.files` `read` (§8.2). If one of them is no longer there, it sends nothing but `CRANE_EVENT_NAVIGATION_FAILURE`. Because the server has got nothing then, `retry(tabID, true)` reads them again without a question, and `retry(tabID, false)` does nothing. If the tab goes to another page meanwhile, the reading ends with `CRANE_EVENT_REQUEST_CANCELLED`.
+- A `type` of a file with anything but printable ASCII characters counts as none, so that nobody can add a header to the data with it.
 - The files stay as long as the page (§8.2). When it is built again, for example after a reload or in a restored window, there are none.
 
 #### What a Client Does by Itself
@@ -1385,11 +1387,11 @@ Every `FyreTabSession` owns a `NavigationCoordinator` synchronized with Crane's 
    - When the user comes back, the client changes only what is different. An element is the same if it has the same kind, tag and `id` at the same place, even if its node ID is new. It keeps its view, and with it the scroll position and the keyboard.
    - After `same_document_traverse`, a script or a server often needs a moment to bring the page back. So the page that the user has left with "back" gives way at once, and the one below stays as it was until the next commit, but no longer than one second.
    - The client keeps the last **16** pages. An older one is empty until the engine sends it again.
-   - The engine keeps the last 8 pages of all tabs for ten minutes, the last 3 when memory is short, and none when it is critical. A page goes with its entry in the history. While it waits, nothing in it changes. When it comes back, its styles fit the window and the stylesheets of that moment, no element is hovered or pressed, and the same one has the focus. As in a browser, a control with `autocomplete="off"`, of its own or of its form, has the value of its attributes again. The engine sends all its fonts again (§4.2). A page that the engine no longer has is built again, with new node IDs. A client whose native stack destroys the views of a page when the user leaves it with "back" MAY build them again for "forward".
+   - The engine keeps the last 8 pages of all tabs for ten minutes, the last 3 when memory is short, and none when it is critical. A page goes with its entry in the history. While it waits, nothing in it changes. When it comes back, its styles fit the window and the stylesheets of that moment, no element is hovered or pressed, and the same one has the focus. As in a browser, a control with `autocomplete="off"`, of its own or of its form, has the value of its attributes again. What the control itself says wins over its form. It does not count for toggles, file fields and controls with `hidden`. The engine sends all its fonts again (§4.2). A page that the engine no longer has is built again, with new node IDs. A client whose native stack destroys the views of a page when the user leaves it with "back" MAY build them again for "forward".
 4. **Navigation Watchdogs & Error Banner (`FYRE-NAV-001`..`003`):**
    - If a pushed navigation destination or modal sheet fails to mount within the watchdog timeout (e.g., blocked by a colliding host presentation), emit `FYRE-NAV-001`.
    - If a popped destination remains mounted after `pop` / `popToRoot`, emit `FYRE-NAV-002`.
-   - The engine shows a page whatever its status is, as a browser does. So a server can say in its own words that something is not there (`404`) or that a value is wrong (`422`). An error status without a page is a failure (`CRANE_EVENT_NAVIGATION_FAILURE` with this status). So is every answer that is not VML, whatever its status is, such as `200` with the HTML page of a proxy, because Fyre renders no HTML. Only `204` and `205` change nothing on the screen, as in a browser.
+   - The engine shows a page whatever its status is, as a browser does. So a server can say in its own words that something is not there (`404`) or that a value is wrong (`422`). An error status without a page is a failure (`CRANE_EVENT_NAVIGATION_FAILURE` with this status). So is every answer that is not VML, whatever its status is, such as `200` with the HTML page of a proxy, because Fyre renders no HTML. Only `204` and `205` change nothing on the screen, as in a browser. If the first address of a tab answers like that, a retry asks for it again.
    - When a navigation fails while a healthy `<body>` is already visible (`CRANE_EVENT_NAVIGATION_FAILURE`), surface a non-blocking error banner (with Retry, which calls `retry(tabID, true)`, and Dismiss) and emit `FYRE-NAV-003` instead of destroying the user's current screen. If the client has already gone back when the engine reports the failure, it MUST show the pages, the sheet or the cover again that the user had left, usable as before, with the banner.
 5. **The App's Own Sites:**
    - An app has a list of **own sites**: the origin (scheme, host and port) of the first address that it opens, and every origin that its developer adds. An app that can start with any of its sites, for example in a restored window, MUST add all of them. An own site MUST be `https`. `http` counts only for `localhost`, `127.0.0.1` and `[::1]`.
