@@ -416,6 +416,8 @@ ElementDefinitionSpec :=
   str_list                  min_attributes             // Attributes that hold the lowest value, or the whole range (see below)
   str_list                  max_attributes             // Attributes that hold the highest value, or the whole range
   str_list                  step_attributes            // Attributes that hold the distance between two values
+  opt_str                   default_min                // The ends of the range without such an attribute, as it would write them,
+  opt_str                   default_max                // such as 0 and 1 for a <Slider> of SwiftUI
   u32                       state_count
   StateAttribute[state_count] state_attributes         // What puts the element into a state (see below)
   str                       selection_start_attribute  // Where the selection of a text starts; empty if there is none
@@ -429,17 +431,17 @@ ElementDefinitionSpec :=
 
 StateAttribute :=
   u8      state  // 0=disabled, 1=required, 2=multiline, 3=checked, 4=selected, 5=multiple, 6=read_only, 7=placeholder,
-                 // 8=day_only, 9=time_only
+                 // 8=day_only, 9=time_only, 10=opaque
   str     name   // The attribute; empty if the element is always in this state
   opt_str value  // The value that means it
 ```
 
-**Where the Value Is:** The engine knows no element by its name. `value_attributes` lists the attributes that hold the value of a control, for example `value` and `text`, or `IsChecked`. The first one that the element has counts. The engine reads the `ControlState` from it in the form of `control_state_schema`, and writes no attribute itself. A boolean has to say `true` or `false` (VML 3.4), unless `presence_attributes` names the attribute, such as `checked`: then it only has to be there. `True` and `False` count, too. A selection and several dates can be a JSON list of texts. A color is one that CSS knows. `min_attributes`, `max_attributes` and `step_attributes` do the same for the range of a number or a date, for example `min` and `lowerBound`, or `Minimum`. An attribute that is in both `min_attributes` and `max_attributes` holds the whole range, such as `in="0...100"`. A page script finds the value in the property of the first one. If `value_is_secret` is true, or the element has `hidden`, no style, selector or developer tool sees its `value_attributes` ([VSS, Section 8.3](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md#83-attr-dom-attribute-substitution-vss-core)).
+**Where the Value Is:** The engine knows no element by its name. `value_attributes` lists the attributes that hold the value of a control, for example `value` and `text`, or `IsChecked`. The first one that the element has counts. The engine reads the `ControlState` from it in the form of `control_state_schema`, and writes no attribute itself. A boolean has to say `true` or `false` (VML 3.4), unless `presence_attributes` names the attribute, such as `checked`: then it only has to be there. `True` and `False` count, too. A selection and several dates can be a JSON list of texts. An empty selection selects nothing, unless an element inside has `tag=""`. Then it selects that one. A color is one that CSS knows. `min_attributes`, `max_attributes` and `step_attributes` do the same for the range of a number or a date, for example `min` and `lowerBound`, or `Minimum`. An attribute that is in both `min_attributes` and `max_attributes` holds the whole range, such as `in="0...100"`. A page script finds the value in the property of the first one. If `value_is_secret` is true, or the element has `hidden`, no style, selector or developer tool sees its `value_attributes` ([VSS, Section 8.3](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md#83-attr-dom-attribute-substitution-vss-core)).
 
 **How a Value Is Written:** The `ControlState` always has what the user sees, and always writes it in the same way. So a `<WebForm>` sends exactly that (§4.5). A client writes its edits in the same way.
 
-- **A date** is `2026-12-24T18:30`, in the time zone of the user (`tz` in the profile), without seconds. If the control is `day_only`, it is `2026-12-24`, and if it is `time_only`, `18:30`. In an attribute, a date without a time zone means that of the user, too. The engine converts one with a time zone, such as `2026-12-24T17:30:00Z`.
-- **A number or a date outside of its range** is moved to the nearest end. Of several days, those outside are left out. If the lowest value is above the highest one, the engine swaps them.
+- **A date** is `2026-12-24T18:30`, in the time zone of the user (`tz` in the profile), without seconds. If the control is `day_only`, it is `2026-12-24`, and if it is `time_only`, `18:30`. In an attribute, a date without a time zone means that of the user, too. The engine converts one with a time zone, such as `2026-12-24T17:30:00Z`. A day without a time means midnight. A time without a day is only right if the control is `time_only`.
+- **A number or a date outside of its range** is moved to the nearest end. Of several days, those outside are left out. If the lowest value is above the highest one, the engine swaps them, and sends a warning (see below).
 - **A color** is written as in HTML: `#1a2b3c`, or `color(srgb 1 0.501961 0 / 0.4)` if it is translucent. Each of the four numbers is rounded to a multiple of 1/255, and has at most six digits after the point. The engine writes it like that. A client can send any color of CSS.
 
 **A Control Without a Value:** `default_value` counts if the element has none of its `value_attributes`, so a `<Section>` without `isExpanded` is open. A `<DatePicker>` and a `<ColorPicker>` cannot be empty, so they need a default: `#000000` for a color, as in HTML, and `now` for a date, which is the moment when the element came into the page. Without a default, the value is empty or false, and a number is the lowest of its range, or 0. What the page sets always counts. If it takes the attribute away, the default counts again, unless the user or a script has set another value since.
@@ -450,6 +452,7 @@ StateAttribute :=
 
 - **`multiline`** says that a text can have several lines: a `<TextEditor>` always, and a `<TextField>` with `axis="vertical"`.
 - **`day_only` and `time_only`** say that a control only shows a day, or only a time: a `<DatePicker>` with `displayedComponents="date"` or `"hourAndMinute"`. The client lists every way of writing it that it reads itself, such as `date` and `.date`.
+- **`opaque`** says that a color cannot be translucent: a `<ColorPicker>` with `supportsOpacity="false"`. The engine then writes every color as an opaque one.
 
 **Arguments That Take a Name:** Some modifiers read an attribute by themselves and send an event when the user changes it, such as `isPresented` of `sheet`. They need the name of the attribute, not its value. The client lists these arguments in `attribute_references`: the name of the modifier, a dot, and the label of the argument, or its index if it has none (`sheet.isPresented`, `searchable.text`, `digitalCrownRotation.0`). There the engine leaves `attr(…)` as it is written, also with a type and a fallback. A `var()` inside it is still replaced. Only the arguments of the modifier itself count, not those of a call inside them. Everywhere else it puts in the value (VSS §8.3).
 
@@ -879,7 +882,7 @@ The manifest says it (§3.4). For the algorithms of the standard, that means:
 | `form_role = 1` | A `form` |
 | `form_role = 2` and the schema `text` | An `input` with the `type` that the element has. With `value_is_secret`, one with `type="password"`. If it is `multiline`, a `textarea` |
 | `form_role = 2` and `checked` | An `input` with `type="checkbox"` |
-| `form_role = 2` and `selection` or `multi_date` | A `select`. The values in the `ControlState` are its selected options, in this order |
+| `form_role = 2` and `selection` or `multi_date` | A `select`. The values in the `ControlState` are its selected options. They are sent in the order of the rows: the engine looks for each one in the `tag` and the `id` of the elements inside. One that it does not find comes at the end |
 | `form_role = 2` and `numeric` | An `input` with `type="range"` |
 | `form_role = 2` and `date` | An `input` with `type="datetime-local"`, `"date"` if it is `day_only`, or `"time"` if it is `time_only` |
 | `form_role = 2` and `color` | An `input` with `type="color"` and `alpha` |
@@ -960,7 +963,7 @@ If the user says no, everything stays as it is. After "back", the engine then se
 
 #### `method="dialog"`
 
-The engine checks the values, the page hears `submit`, and the engine sends `CRANE_EVENT_DISMISS`. The client closes the innermost sheet, cover, popover, inspector, alert or confirmation dialog around the form, as if the user had closed it. It does so even where the user cannot, as with `interactiveDismissDisabled()` in SwiftUI. It sends `dismiss` with `is_from_user = false`, and puts the `return_value` into `detail`, if there is one (§4.2). As always, it changes no attribute itself.
+The engine checks the values, the page hears `submit` and `formdata`, and the engine sends `CRANE_EVENT_DISMISS`. The client closes the innermost sheet, cover, popover, inspector, alert or confirmation dialog around the form, as if the user had closed it. It does so even where the user cannot, as with `interactiveDismissDisabled()` in SwiftUI. It sends `dismiss` with `is_from_user = false`, and puts the `return_value` into `detail`, if there is one (§4.2). As always, it changes no attribute itself.
 
 - If it has closed in the meantime, as an alert does after every tap, the client does nothing.
 - If a navigation has opened the sheet or the cover (§9.2), closing it goes back in the history, as always. Then nobody hears the `return_value`.
