@@ -927,7 +927,8 @@ A client sends the same with and without a form (§4.2). When `submit` comes fro
 
 - The fields that count are the text controls that are not `multiline` and do not have `hidden` themselves.
 - If the page cancels the `keydown` of this key, nothing happens (§4.2).
-- If the same key also presses a button, such as one with `keyboardShortcut(.defaultAction)` in SwiftUI, the client MUST send only the `activate` of the button. Otherwise the form would be sent twice.
+- If the same key also presses a button, such as one with `keyboardShortcut(.defaultAction)` in SwiftUI, the client sends the last edit of the field, if its text has changed, and then the `activate` of the button. It MUST NOT send `submit`, or the form would be sent twice. An event with a name of its own, such as that of `onSubmit(action: saved)`, still comes.
+- On a TV (`input` is `focus`), this key is the way out of a field, and mostly another field follows. So if the form has a submit button, the engine does nothing there.
 - In a `multiline` control with a form, `submit` does nothing.
 - Without a form, the page hears `submit` from the control, as a `CustomEvent`. The `submit` of a form is always a `SubmitEvent`.
 
