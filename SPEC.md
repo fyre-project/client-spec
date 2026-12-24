@@ -77,6 +77,8 @@ The key words `MUST`, `MUST NOT`, `REQUIRED`, `SHALL`, `SHALL NOT`, `SHOULD`, `S
    - [9.2 Modal Presentations & FIFO Dialogs](#92-modal-presentations--fifo-dialogs)
    - [9.3 4-Tier `<head>` Lifecycle Template Cascade & Per-Origin Disk Cache](#93-4-tier-head-lifecycle-template-cascade--per-origin-disk-cache)
    - [9.4 PWA-Aware Connectivity, Reachability & Zero-JS Offline Actions](#94-pwa-aware-connectivity-reachability--zero-js-offline-actions)
+   - [9.5 Leaving a Page](#95-leaving-a-page)
+   - [9.6 Files From a Server](#96-files-from-a-server)
 10. [Media, Remote Fonts, Animations, Accessibility, Focus, Scroll & Geometry](#10-media-remote-fonts-animations-accessibility-focus-scroll--geometry)
     - [10.1 Remote Web Fonts (`FyreFontRegistry`)](#101-remote-web-fonts-fyrefontregistry)
     - [10.2 Asynchronous Media (`FyreImageLoader` & `<AsyncImage>`)](#102-asynchronous-media-fyreimageloader--asyncimage)
@@ -301,6 +303,7 @@ Without dialect registration, `text/swiftui+vml` or `text/jetpack+vml` would fal
    - Exact case preservation for all element local names (`<VStack>`, `<NavigationStack>`, `<LazyColumn>`, `<Button>`, `<Link>`) and all attribute local names (`systemName`, `isOn`, `cornerRadius`).
    - Strict VML §2.3 parser security: permit at most ONE leading subset-free `<!doctype <dialect>+vml>` or `<!doctype vml>` preamble, and reject DTD internal/external subsets (`[...]`, `SYSTEM`, `PUBLIC`), `<!ENTITY>`, `<!ATTLIST>`, `<!ELEMENT>`, and `<!NOTATION>`.
    - XML scripting support enabled (`Options.scripting = true`) so `<script>` elements inside `<head>` and `<body>` prepare and execute per standard web semantics.
+3. **Every Other Type:** In a Fyre app, none of them makes a document. Such an answer is a file or a failure (§9.6).
 
 #### Normative Case-Sensitivity Rule for Reserved Envelope Tags
 
@@ -535,7 +538,7 @@ Every Fyre client MUST expose the following six core abstractions (adapted to ho
 
 1. **`FyreEngineHost` (Layer 1 — `fyre-bridge`):**
    - Abstracts the underlying engine (`LocalVMLMockHost` in mode 0, `ProgrammaticMockHost` in mode 1, or real Crane).
-   - Required operations: `start()`, `shutdown()`, `setDelegate(...)`, `setSites(sites)`, `createTab(initialURL, profile)`, `closeTab(tabID)`, `navigate(tabID, url)`, `reload(tabID)`, `retry(tabID, isFromUser)`, `goHistory(tabID, delta)`, `requestResync(tabID)`, `dispatchInput(tabID, event)`, `respondDialog(requestID, response)`, `respondCall(callID, response)`, `setClientProfile(tabID, profile)`, `setDialectCapabilities(caps, probe)`, `registerDialectManifest(manifest)`, `setNetworkReachability(state)`, `setVisibility(tabID, visible)`, `setViewport(tabID, metrics)`, `setCSSEnv(tabID, env)`, `notifyLayoutUpdated(tabID)`, `notifyMemoryPressure(level)`, `flushStorage()`, `registerCapabilityID(id)`, `unregisterCapabilityID(id)`, `startDevTools(options)`, `stopDevTools()`, plus `geometrySnapshot(for: tabID)`.
+   - Required operations: `start()`, `shutdown()`, `setDelegate(...)`, `setSites(sites)`, `createTab(initialURL, profile)`, `closeTab(tabID, promptUnload)`, `navigate(tabID, url)`, `reload(tabID)`, `retry(tabID, isFromUser)`, `goHistory(tabID, delta, isLeaving)`, `requestResync(tabID)`, `dispatchInput(tabID, event)`, `respondDialog(requestID, response)`, `respondCall(callID, response)`, `respondFile(fileID, path)`, `setClientProfile(tabID, profile)`, `setDialectCapabilities(caps, probe)`, `registerDialectManifest(manifest)`, `setNetworkReachability(state)`, `setVisibility(tabID, visible)`, `setViewport(tabID, metrics)`, `setCSSEnv(tabID, env)`, `notifyLayoutUpdated(tabID)`, `notifyMemoryPressure(level)`, `flushStorage()`, `registerCapabilityID(id)`, `unregisterCapabilityID(id)`, `startDevTools(options)`, `stopDevTools()`, plus `geometrySnapshot(for: tabID)`.
 2. **`FyreEngine` (Layer 2 — Lifecycle & Shared Services):**
    - Owns one `FyreEngineHost`, one `FyreElementRegistry`, one `FyreFontRegistry` (if GUI), one `FyreImageLoader`, one `FyreLifecycleTemplateStore`, one `FyreCapabilityRegistry`, one `FyreReachabilityMonitor`, and the table of active `FyreTabSession`s.
    - Publishes the boot-frozen `DialectManifest` (`elements`, `modifiers`, `native_functions`) and `DialectCapabilities` once at `start()`; synchronizes dynamically observable capability availability (`registerCapabilityID`/`unregisterCapabilityID`) at runtime (§3.5).
@@ -690,7 +693,7 @@ A client MUST send exactly these messages, and an engine MUST turn them into exa
 | pulls to refresh | `custom_event` `refresh` on the element with the modifier | `refresh` |
 | presses a key of a hardware keyboard, holds it, or lets it go | `key` | `keydown`, or `keyup` when it goes up |
 
-An engine dispatches `input` only if the value differs from the last one it heard, and `change` for every `edit_control` with `is_final`. There is no `close` event. A sheet that a navigation has opened (§9.2) sends no `dismiss`: closing it goes back in the history.
+An engine dispatches `input` only if the value differs from the last one it heard, and `change` for every `edit_control` with `is_final`. There is no `close` event. A sheet that a navigation has opened (§9.2) sends no `dismiss`: closing it goes back in the history (§9.5).
 
 **`dismiss`:** Its `detail` is `{"attribute": string, "value": false, "returnValue"?: string}`. `attribute` is the one that the modifier names, such as `showSheet`, and `value` is what it should say now. A search field sends `{}`, because no attribute opens it. `returnValue` is there if a form with `method="dialog"` has closed it, and its submit button has a `value` (§4.5).
 
@@ -702,9 +705,9 @@ An engine dispatches `input` only if the value differs from the last one it hear
 
 `activate`, `edit_control`, `key`, and a `custom_event` with `is_from_user` give the page a user activation, as a click does in a browser. Nothing else does. An event that reports hovering, a drag over an element, scrolling or a change of focus has `is_from_user = false`. So a modifier that sends an event by itself, such as `onAppear` or `task`, cannot open a file picker or the browser.
 
-**Events From Styles:** Anyone who can write a style must not be able to press a button with it. A modifier that takes the name of an event MUST refuse the names that a client or an engine uses itself, with `FYRE-MOD-002`: `click`, `dblclick`, `contextmenu`, `input`, `beforeinput`, `change`, `submit`, `reset`, `focus`, `blur`, `focusin`, `focusout`, `dismiss`, `close`, `cancel`, `toggle`, `refresh`, `load`, `error`, `scroll`, `wheel`, `select`, `selectionchange`, `copy`, `cut`, `paste`, `drop`, `invalid`, `formdata`, and every name that starts with `key`, `mouse`, `pointer`, `touch`, `drag` or `composition`. The comparison ignores the case of ASCII letters. The default name of a modifier MUST NOT be one of these either. The only exception is `refresh` for `refreshable()`, because the client sends this event anyway when the user does the same thing. `onSubmit()` in SwiftUI has no default name, so without one it is refused, too: a page could take its `submit` for that of a form. For the same reason, an engine MUST drop a `submit` that does not come from a text control.
+**Events From Styles:** Anyone who can write a style must not be able to press a button with it. A modifier that takes the name of an event MUST refuse the names that a client or an engine uses itself, with `FYRE-MOD-002`: `click`, `dblclick`, `contextmenu`, `input`, `beforeinput`, `change`, `submit`, `reset`, `focus`, `blur`, `focusin`, `focusout`, `dismiss`, `close`, `cancel`, `toggle`, `refresh`, `load`, `error`, `scroll`, `wheel`, `select`, `selectionchange`, `copy`, `cut`, `paste`, `drop`, `invalid`, `formdata`, `beforeunload`, and every name that starts with `key`, `mouse`, `pointer`, `touch`, `drag` or `composition`. The comparison ignores the case of ASCII letters. The default name of a modifier MUST NOT be one of these either. The only exception is `refresh` for `refreshable()`, because the client sends this event anyway when the user does the same thing. `onSubmit()` in SwiftUI has no default name, so without one it is refused, too: a page could take its `submit` for that of a form. For the same reason, an engine MUST drop a `submit` that does not come from a text control.
 
-#### All 14 Normative Host Event Kinds (`crane_mock_event_kind`)
+#### All 18 Normative Host Event Kinds (`crane_mock_event_kind`)
 
 | Value | Kind | `FYRE_WIRE_V2` Payload |
 |---|---|---|
@@ -722,6 +725,10 @@ An engine dispatches `input` only if the value differs from the last one it hear
 | `12` | `CRANE_EVENT_HOVER` | `u64 tab_id`, `bool is_wanted`: whether the page needs to know where the pointer is (see below) |
 | `13` | `CRANE_EVENT_INVALID_CONTROLS` | `u64 tab_id`, `u32 count`, then `count` times `u64 node_id`, `str message`: the controls with a wrong value, in the order of the page, and what to say about each. With `count = 0`, the message on the screen goes (§4.5) |
 | `14` | `CRANE_EVENT_DISMISS` | `u64 tab_id`, `u64 node_id`, `opt_str return_value`: this form closes the sheet or the dialog around it (§4.5) |
+| `15` | `CRANE_EVENT_BEFOREUNLOAD` | `u64 tab_id`, `i32 entry_index`: the page that can ask before the user leaves it. This is its first entry in the history, or `-1` if no page can (§9.5) |
+| `16` | `CRANE_EVENT_TAB_DESTROYED` | `u64 tab_id`: the tab is closed, after `closeTab` or because a script has closed its window (§9.5) |
+| `17` | `CRANE_EVENT_FILE` | `u64 id`, `u64 tab_id`, `str url`, `str name`, `str type`, `opt_u64 size`, `bool is_attachment`, `bool has_user_activation`: the server has answered with a file (§9.6) |
+| `18` | `CRANE_EVENT_FILE_PROGRESS` | `u64 id`, `u64 tab_id`, `u64 received`, `u8 state (0=loading,1=complete,2=broken off,3=cannot be written)` (§9.6) |
 
 **Follow the Pointer Only When Asked:** Following the pointer over every element makes drawing and scrolling slower, and few pages need it. So a client MUST NOT do it by itself.
 
@@ -776,6 +783,9 @@ CallResponse :=               // respond_call (§7.4)
   str       json              // Tag 0: the value that the promise gets
   str name, str message       // Tag 1: the DOMException that the promise gets
   bytes     data              // Tag 2: an ArrayBuffer
+
+FileResponse :=               // respond_file (§9.6)
+  opt_str   path              // Where the engine writes the file. Null if the client does not want it
 ```
 
 ### 4.3 Threading, Locking, FFI & Resource Safety Invariants
@@ -946,8 +956,8 @@ When the values of a form are checked before it is sent, or when a script calls 
 
 1. **Addresses:** A form can go to `https`, `http` and `mailto`, which the system opens (§9.1). With every other scheme, nothing is sent. Neither is a `post` to `http`, unless the page itself comes from `http` on the same computer (§5.3). The engine MAY refuse an address that is longer than 2 MiB.
 2. **`get` to another website** is a link: the engine sends `CRANE_EVENT_OPEN_URL` with `target = 0` (§9.1).
-3. **`post` to another website:** The engine sends the data and looks at the answer. A redirect to one of the app's own sites navigates the tab. A redirect to another website ends in `CRANE_EVENT_OPEN_URL` with `target = 0`. But if the data has to go on with it, as with `307` and `308`, the engine sends it there itself first, and looks at that answer. A page is not shown, and nothing changes for the user. The console says so, also for an error status. If the other website does not answer at all, the engine sends `CRANE_EVENT_NAVIGATION_FAILURE`.
-4. **An own site** can answer with `422` and the same form, to say what is wrong: a page is shown whatever its status is (§9.1). If a form goes to the address of its own page, the answer takes the place of that page in the history (`presentation_hint = 2`), as in a browser. So "back" does not lead to the form as it was before.
+3. **`post` to another website:** The engine sends the data and looks at the answer. A redirect to one of the app's own sites navigates the tab. A redirect to another website ends in `CRANE_EVENT_OPEN_URL` with `target = 0`. But if the data has to go on with it, as with `307` and `308`, the engine sends it there itself first, and looks at that answer. A file goes to the user (§9.6). A page is not shown, and nothing changes for the user. The console says so, also for an error status. If the other website does not answer at all, the engine sends `CRANE_EVENT_NAVIGATION_FAILURE`.
+4. **An own site** can answer with `422` and the same form, to say what is wrong: a page is shown whatever its status is (§9.1). If a form goes to the address of its own page, the answer takes the place of that page in the history (`presentation_hint = 2`), as in a browser. So "back" does not lead to the form as it was before. An own site can also answer with a file, such as an export. Then the form stays as it is (§9.6).
 5. **`target`:** `_self`, `_parent` and `_top` are the tab itself. `_blank` or any other name opens the answer as `window.open` does (§9.1), but only with `get`, and only if no control with `value_is_secret` is part of the data. Otherwise, the answer comes in the same tab, because a new window only gets an address.
 
 Whenever the engine does not do what the page has asked for, it says why with `CRANE_EVENT_CONSOLE`, as an error.
@@ -1034,7 +1044,7 @@ Native UI toolkits frequently assert, trap, or exhibit undefined layout behavior
    - What a page has loaded MUST only be there for pages of the same origin (scheme, host and port). For every other page, the client MUST behave as if nobody had loaded it, and ask the server with all checks of this section. Otherwise a page could tell from the time that a download takes which files another site has loaded. This goes for finished files, for downloads that are still running, and for every cache in memory or on disk. What the app itself brings is there for every page.
    - A `<NavigationLink>` to another website is not refused: it opens in the browser (§9.1).
    - Everything else is refused with `FYRE-ATTR-001`, and a deep link with `FYRE-NAV-003`: `file:`, `javascript:`, `vbscript:`, `intent:`, `data:text/html`, and an address that cannot be parsed.
-   - The name of a file on disk (temporary files, caches) MUST come from the validated content or from a hash, never from an address. In the rewrite of a custom scheme (§4.4), `.` and `..` segments are refused.
+   - The name of a file on disk (temporary files, caches) MUST come from the validated content or from a hash, never from an address. Only a file that a server sends to the user has the name of §9.6. In the rewrite of a custom scheme (§4.4), `.` and `..` segments are refused.
    - Every `<Link>` handler MUST make this check **before** it hands the address to the system.
 5. **Strict Boolean Attribute Semantics (VML §3.4):** The engine reads and reports the booleans that hold the value of a control (§3.4). The client does it for all others:
    - *Presence booleans* (`disabled`, `hidden`, `checked`, `required`, `readonly`, `multiple`, `novalidate`, `formnovalidate`, plus `autofocus`, `decorative`, `rich`): `false` when absent or explicitly `"false"` or `"0"`; `true` when present with `""`, `"true"`, `"1"`, or matching attribute name (any other value emits `FYRE-ATTR-001` and falls back to `false`).
@@ -1065,7 +1075,7 @@ What a user types into a `<SecureField>` stays between the field, the script of 
 2. The client and the engine MUST leave it out of diagnostics, logs, the DevTools, the MCP server and saved state. A tree that they show to somebody has `•••` in its place, whatever its length. The same holds for a `nonce`, for the `content` of a `<meta>`, and for the `value_attributes` (§3.4) of an element with the `hidden` attribute.
 3. Neither `attr()` nor a selector sees it ([VSS, Section 8.3](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md#83-attr-dom-attribute-substitution-vss-core)).
 4. The client lets go of the text when another page covers the page (§9.1), and when the field goes. The covered page shows as many dots as before. After "back", the field has the text that the engine sends.
-5. A form with `get` writes it into the address, as in HTML. Whenever the engine tells the client this address, it MUST leave out the query: in navigation events, in `reset_document`, in failures and in calls. So the password is in no history, no log and no saved window, and it goes to no other device. The engine MUST NOT write the whole address or the answer to a disk, either. Only the browser gets the whole address, if the form goes to another website.
+5. A form with `get` writes it into the address, as in HTML. Whenever the engine tells the client this address, it MUST leave out the query: in navigation events, in `reset_document`, in failures, in calls and with files. So the password is in no history, no log and no saved window, and it goes to no other device. The engine MUST NOT write the whole address or the answer to a disk, either, except a file for the user (§9.6). Only the browser gets the whole address, if the form goes to another website.
 
 ---
 
@@ -1310,6 +1320,7 @@ A page never learns where a file is, because the path can contain names of peopl
 - `name` is the last part of the path, `type` the MIME type or `""`, and `size` the number of bytes.
 - File records come from `fyre.filePicker`, and in the event of a modifier that takes a drop, a paste or a chosen file (in SwiftUI `onDrop`, `dropDestination`, `onInsert`, `pasteDestination`, `onPasteCommand`, `importsItemProviders`, `importableFromServices`, `<PasteButton>`, `fileImporter` and `photosPicker`). Its `detail` is `{"files": [file record], "text": string[]}`, plus what the modifier adds, such as the place of the drop. A folder is not a file, so the client leaves it out.
 - What a page offers to a drag, the clipboard or a service of the system is a text, a web address or an image of the app, and never a file of the user.
+- A file that a server sends is for the user. The page gets no file record for it (§9.6).
 - In JavaScript, the engine puts a `File` object in the place of each file record. So a page uploads it as on the web: with `fetch`, in a `FormData`, with its framework, or with a `<WebForm>` (§4.5). When the page reads the content, or a form sends it, the engine calls `fyre.files` `read`.
 - `fyre.files` comes and goes with `fyre.filePicker`. Without them, drops and pastes only carry texts.
 - A modifier that opens a dialog for files by itself, such as `fileImporter`, `photosPicker`, `fileExporter` and `fileMover`, MUST only work if the app has registered `fyre.filePicker`. Otherwise it does nothing and emits `FYRE-CALL-001`. The `detail` of its event has `success` (`bool`). It never has the error of the system, which can name a folder. The `file` of `fileMover` is the `id` of a file record.
@@ -1380,19 +1391,20 @@ Every `FyreTabSession` owns a `NavigationCoordinator` synchronized with Crane's 
    - `2 = same_document_replace`: `history.replaceState` — updates top history entry URL/title in place.
    - `3 = same_document_traverse`: Back/forward traversal (`popstate`) — moves cursor to matching `entry_index` / `entry_key`.
 2. **History Traversal Bounds:**
-   - `goBack()` dispatches `goHistory(-1)`; `goForward()` dispatches `goHistory(+1)`; `goHistory(delta)` MUST clamp `delta` to **`[-1024, +1024]`** (rejecting `0` as a no-op) to prevent integer overflow or pathological history walks.
+   - `goBack()` dispatches `goHistory(-1)`; `goForward()` dispatches `goHistory(+1)`; `goHistory(delta)` MUST clamp `delta` to **`[-1024, +1024]`** (rejecting `0` as a no-op) to prevent integer overflow or pathological history walks. Its other argument, `isLeaving`, says whether the user leaves the pages after the target (§9.5).
    - `popToRoot()` computes the exact negative delta to index `0` and unwinds the native navigation stack cleanly.
 3. **Covered Pages:**
    - A page that another page, a sheet or a cover hides stays as it is: its elements, scroll positions, cursor and running animations. Nobody can use it, and it sends no events (§5.4). It MUST NOT keep passwords or other secrets (§5.5).
    - When the user comes back, the client changes only what is different. An element is the same if it has the same kind, tag and `id` at the same place, even if its node ID is new. It keeps its view, and with it the scroll position and the keyboard.
    - After `same_document_traverse`, a script or a server often needs a moment to bring the page back. So the page that the user has left with "back" gives way at once, and the one below stays as it was until the next commit, but no longer than one second.
    - The client keeps the last **16** pages. An older one is empty until the engine sends it again.
-   - The engine keeps the last 8 pages of all tabs for ten minutes, the last 3 when memory is short, and none when it is critical. A page goes with its entry in the history. While it waits, nothing in it changes. When it comes back, its styles fit the window and the stylesheets of that moment, no element is hovered or pressed, and the same one has the focus. As in a browser, a control with `autocomplete="off"`, of its own or of its form, has the value of its attributes again. What the control itself says wins over its form. It does not count for toggles, file fields and controls with `hidden`. The engine sends all its fonts again (§4.2). A page that the engine no longer has is built again, with new node IDs. A client whose native stack destroys the views of a page when the user leaves it with "back" MAY build them again for "forward".
+   - The engine keeps the last 8 pages of all tabs for ten minutes, the last 3 when memory is short, and none when it is critical. A covered page that can ask (§9.5) does not count among them: it stays until memory is critical, because the user would lose something without a question. A page goes with its entry in the history. While it waits, nothing in it changes. When it comes back, its styles fit the window and the stylesheets of that moment, no element is hovered or pressed, and the same one has the focus. As in a browser, a control with `autocomplete="off"`, of its own or of its form, has the value of its attributes again. What the control itself says wins over its form. It does not count for toggles, file fields and controls with `hidden`, and not on a page that can ask. The engine sends all its fonts again (§4.2). A page that the engine no longer has is built again, with new node IDs. A client whose native stack destroys the views of a page when the user leaves it with "back" MAY build them again for "forward".
 4. **Navigation Watchdogs & Error Banner (`FYRE-NAV-001`..`003`):**
    - If a pushed navigation destination or modal sheet fails to mount within the watchdog timeout (e.g., blocked by a colliding host presentation), emit `FYRE-NAV-001`.
    - If a popped destination remains mounted after `pop` / `popToRoot`, emit `FYRE-NAV-002`.
-   - The engine shows a page whatever its status is, as a browser does. So a server can say in its own words that something is not there (`404`) or that a value is wrong (`422`). An error status without a page is a failure (`CRANE_EVENT_NAVIGATION_FAILURE` with this status). So is every answer that is not VML, whatever its status is, such as `200` with the HTML page of a proxy, because Fyre renders no HTML. Only `204` and `205` change nothing on the screen, as in a browser. If the first address of a tab answers like that, a retry asks for it again.
+   - The engine shows a page whatever its status is, as a browser does. So a server can say in its own words that something is not there (`404`) or that a value is wrong (`422`). An error status without a page is a failure (`CRANE_EVENT_NAVIGATION_FAILURE` with this status). So is an HTML page, whatever its status is, such as the one of a proxy with `200`, because Fyre renders no HTML. An answer with another type is a file (§9.6), and leaves the page as it is. `204` and `205` change nothing at all, as in a browser. If the first address of a tab answers like that, or with a file, a retry asks for it again.
    - When a navigation fails while a healthy `<body>` is already visible (`CRANE_EVENT_NAVIGATION_FAILURE`), surface a non-blocking error banner (with Retry, which calls `retry(tabID, true)`, and Dismiss) and emit `FYRE-NAV-003` instead of destroying the user's current screen. If the client has already gone back when the engine reports the failure, it MUST show the pages, the sheet or the cover again that the user had left, usable as before, with the banner.
+   - A step through the history can also end where it has begun: because the user wants to stay (§9.5), or because a script cancels the `navigate` event of the Navigation API. Then the engine sends `CRANE_EVENT_NAVIGATION` with `kind = 3` and `is_restored = false` for the page that stays, and no commit. If the client has already gone back, it MUST show this page again in the same way, without a banner.
 5. **The App's Own Sites:**
    - An app has a list of **own sites**: the origin (scheme, host and port) of the first address that it opens, and every origin that its developer adds. An app that can start with any of its sites, for example in a restored window, MUST add all of them. An own site MUST be `https`. `http` counts only for `localhost`, `127.0.0.1` and `[::1]`.
    - Only own sites are shown in the app. Every other website opens in the browser of the system, where the user sees its address. A page of another site could look exactly like the app.
@@ -1423,9 +1435,10 @@ Every `FyreTabSession` owns a `NavigationCoordinator` synchronized with Crane's 
    - `3 = sheet` (present destination in a native modal sheet; dismissing via swipe/Escape syncs `history.back()` to the engine)
    - `4 = full_screen_cover` (present destination in an opaque full-screen cover distinct from `sheet`; dismissing syncs back to history)
    - `5 = pop_to_root` (unwind stack to root entry)
-2. **FIFO Pending Dialog Queue (`alert`, `confirm`, `prompt`, and "Send again?"):**
-   - Incoming `CRANE_EVENT_DIALOG_REQUEST` payloads (`kind: 0=alert, 1=confirm, 2=prompt, 4=send a form again`) MUST be enqueued in a strict FIFO `pendingDialogs` queue keyed by `requestID: u64`. `3` is `beforeunload`, which no client shows yet.
-   - `origin` is the site that asks. If the app has more than one own site (§9.1), the client MUST show its host in the dialog.
+2. **FIFO Pending Dialog Queue (`alert`, `confirm`, `prompt`, "Leave?" and "Send again?"):**
+   - Incoming `CRANE_EVENT_DIALOG_REQUEST` payloads (`kind: 0=alert, 1=confirm, 2=prompt, 3=beforeunload, 4=send a form again`) MUST be enqueued in a strict FIFO `pendingDialogs` queue keyed by `requestID: u64`.
+   - `origin` is the site that asks. If the app has more than one own site (§9.1), the client MUST show its host in the dialog, except with `kind = 3`.
+   - With `kind = 3`, the client asks whether the user wants to leave the page. §9.5 says how.
    - With `kind = 4`, `message` and `default_text` are empty, because the question does not come from the page. The client asks in its own words, in the language of the user, whether to send the data of the form a second time, and says that something can then happen twice, such as an order (§4.5). `accepted` means yes.
    - A dialog MUST appear above everything that the page has open, also above a sheet, a cover or a popover that a modifier has opened.
    - Only its buttons answer a dialog. If the content that shows it closes, the client MUST NOT answer, and shows the dialog in what is left.
@@ -1449,7 +1462,7 @@ Per [VML §5.4](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#54-fo
 3. **Tier 3 (`bundled`):** App-bundled VML file registered via `registerBundledVML(...)` / `Bundle.main` / Android `assets`, guaranteeing branded offline UX on a fresh install with zero connectivity.
 4. **Tier 4 (`builtIn`):** Minimal native toolkit fallback UI used **ONLY** when Tiers 1–3 do not supply `kind`.
 
-**When `error` Is Shown:** Only when a navigation has failed (§9.1). A page with an error status is shown itself, and the lifecycle templates in its `<head>` count like those of every other page.
+**When `error` Is Shown:** Only when a navigation has failed, or when the first one of a tab has led out of the app or to a file (§9.1, §9.6). A page with an error status is shown itself, and the lifecycle templates in its `<head>` count like those of every other page.
 
 **Styles of a Lifecycle Template:** A template can be shown before the engine has started, when no stylesheet can be read. So the engine sends each template with its finished `resolved_styles`, and the client saves them with it. The styles in a bundled file (Tier 3) come from `style` attributes only.
 
@@ -1478,6 +1491,127 @@ Per [VML §5.4](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#54-fo
    - When `FyreReachabilityMonitor` transitions from offline to online:
      - If `ConnectionState` is `disconnected` or `error` (or a navigation failed while offline), the session SHOULD automatically retry the failed route with `retry(tabID, false)` (when `autoReloadOnReconnect` is enabled, default `true` for failed/disconnected states).
      - If `ConnectionState` is already `connected` (e.g., an active offline PWA page), the client MUST NOT blindly force-reload the page unless the host application explicitly opts in.
+
+### 9.5 Leaving a Page
+
+[VML, Section 7.4](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#74-leaving-a-page) says how a page asks before the user leaves it: it cancels the event `beforeunload`. The engine MUST follow the [HTML Standard](https://html.spec.whatwg.org/multipage/browsing-the-web.html#preventing-navigation), except where this section says something else. The engine finds out whether a page wants to ask, and the client asks the user.
+
+A page is **left** when the user cannot come back to it any more. A page that another one covers is not left, because the engine keeps it (§9.1). So it hears `beforeunload` as in a browser, but nobody asks the user. Going back leaves a page, because most apps have no way forward. If the engine cannot keep a page, this one is left as soon as another one covers it.
+
+#### When the Page Hears It, and When the User Is Asked
+
+| What happens | The page hears `beforeunload` | The user can be asked |
+|---|---|---|
+| Another page covers this one: after a link, a form, a script or a deep link, also in a sheet or a cover (§9.2) | When the answer is there, right before the other page is shown | No |
+| Another page takes its place: after `location.replace()`, after a link or a form to the address of the page itself (§4.5), or with the hints `replace` and `pop_to_root` | The same, but before a `post` is sent to the address of the page itself | Yes |
+| The user goes back, by one page or by several, or closes a sheet or a cover that a navigation has opened. A script calls `history.back()` | At once | Yes |
+| The user goes to a page in another stack that is still there, such as that of another tab | At once | No |
+| The user or a script loads the page again | At once | Yes |
+| The window closes, the user quits the app, or a script calls `window.close()` | At once | Yes |
+| The page stays: after `pushState`, with another website in the browser, with a file (§9.6), with `204` or with a failure | No | No |
+
+1. **After the Answer:** A browser fires `beforeunload` before it sends a request. Here, the engine waits for the answer, because only then it knows whether another page comes at all, and whether that one covers this page or takes its place. Only before a `post` to the address of the page itself, it does the same as a browser, because the user cannot take the data back later.
+2. **Covered Pages** run no scripts, so they hear nothing. The engine remembers for each of them whether it has cancelled the event when it was covered. That counts when the user goes back over it, when the window closes, and when its entry has to leave the history for a new page.
+3. **Something to Lose:** Nobody is asked about a page on which the user has done nothing. Only what gives a user activation counts (§4.2), and only on this page. The standard also hands an activation on to the next page of the same site. That does not count here, because in an app nearly all pages belong to one site.
+4. **One Question:** The user is asked at most once each time, for all pages together. Until the user has answered, the engine ignores everything else that leads out of the page, except `closeTab` with `promptUnload = false`.
+5. **One Second:** The engine waits at most one second for the page, and then goes on as if no page had cancelled the event. So a script that hangs cannot hold the user. After a call of the client, such as `goHistory`, this second begins with the call. While the question is open, no time counts.
+6. **Nothing Goes Too Early:** If the user says no, nothing changes, and an answer that is already there is dropped. Only the answer to a `post` still comes, because the data is already sent. It then covers the page, whatever its hint says. If the user says yes and the other page then does not load, this page is still there (§9.1).
+7. **Without the User:** `retry(tabID, false)` asks nobody (§4.5). If the page cancels the event, it stays.
+
+If a page that is left has cancelled the event and nobody is asked, the engine says why with `CRANE_EVENT_CONSOLE`, as a warning.
+
+#### What the Client Knows Before
+
+A swipe begins before anybody can ask. So the engine tells the client beforehand which page can ask, with `CRANE_EVENT_BEFOREUNLOAD`. `entry_index` is the first entry that this page has in the history. If several pages can ask, it is the one nearest to the user. If there is none, as at the start, it is `-1`.
+
+- The page in front can ask if it listens for `beforeunload`, and the user has done something on it.
+- A covered page can ask if it has cancelled the event.
+
+The event comes whenever this changes, for example with the first letter that the user types. After a navigation, it comes after the navigation event. It does not say that the page will ask: a page can listen and have nothing to lose. Only the page knows that, and it says so when the user wants to leave.
+
+While a page can ask, the client MUST ask the engine first if a step back leads to an entry before this one, and if the window closes:
+
+1. It takes nothing away by itself. The page, the sheet and the window stay. What a finger has already moved waits there, or springs back.
+2. It calls `goHistory` or `closeTab`. If nobody has to be asked, the navigation event or `CRANE_EVENT_TAB_DESTROYED` comes at once. Then the client takes the page or the window away, with the animation that it always has.
+3. If neither this event nor the question has come after one second, the client goes on without the engine. It takes the page away, or closes the tab with `promptUnload = false`.
+
+Every other step works as always: the page follows the finger, and the client goes back before the engine has answered.
+
+Some toolkits cannot hold a page or a sheet, and a page can begin to listen in the last moment. Then the client has already gone when the question comes. It MUST bring back what the user has left, as after a failure (§9.1), and ask there.
+
+#### The Question
+
+It comes as `CRANE_EVENT_DIALOG_REQUEST` with `kind = 3`. `message` and `default_text` are empty, because the page does not choose the words. The client asks in the language of the user whether to leave the page, and says that changes may be lost. A page can also have another reason, such as an upload that is still running, and the words have to fit that, too. The dialog looks like the one with which apps on this platform ask about unsaved changes. `accepted` means that the user leaves.
+
+#### Going Back and Closing
+
+```c
+/* crane_mock.h */
+void crane_mock_host_go_history(crane_mock_host_t *host, crane_tab_id tab_id, int64_t delta, bool is_leaving);
+void crane_mock_host_close_tab(crane_mock_host_t *host, crane_tab_id tab_id, bool prompt_unload);
+```
+
+- **`isLeaving`** is true whenever the user goes back. It is false if the user only goes to another stack that is still there, such as that of another tab. Then the pages after the target count as covered. For a step forward, it does not matter.
+- **`promptUnload`:** If it is true, the engine asks as for a step back. When the tab is closed, `CRANE_EVENT_TAB_DESTROYED` comes, and only then the client closes the window. If the user says no, nothing comes. If it is false, for example because the window is already gone, the tab closes at once, and no page hears `beforeunload`.
+- **`window.close()`** only works in a window that a script has opened. The same event tells the client to close it.
+- **What Is Around the Tab:** The client does the same if the tab goes together with something else, for example with a sheet of the app, or when the user goes back from the first page to a screen of the app. If the user quits the app, the client closes one tab after the other, and stops when the user wants to stay.
+- **When the System Asks:** Some systems ask by themselves, and an app can only tell them beforehand to do so. An iPad does that when a window closes. The client tells the system so while a page can ask. It MAY let the system ask elsewhere, too, for example with `dismissalConfirmationDialog` in SwiftUI. The page itself is not asked there. If the engine then asks, the client answers yes by itself, so that nobody is asked twice. If a page has such a dialog of its own, with a modifier of the dialect, this one counts, and the client asks nothing.
+- **When Nobody Can Ask:** A phone can end an app in the background, and some systems close a window without asking the app. Then the page hears nothing.
+
+### 9.6 Files From a Server
+
+[VML, Section 7.5](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#75-files-from-a-server) says what the user gets when a server answers with a file. The engine loads the file and writes it to the disk. The client says where, shows how much of it is there, and gives it to the user.
+
+Nothing changes in the tab: not the page, the address, the title or the history. As after `204`, the page hears nothing when the file comes, neither `beforeunload` (§9.5) nor `load`. It does not learn what the user does with the file.
+
+#### Which Answers Are Files
+
+The first row that fits counts:
+
+| The answer | What it is |
+|---|---|
+| `204` or `205` | Nothing (§9.1) |
+| A status of success (`2xx`) with `Content-Disposition: attachment`, whatever its type is, also VML or HTML | A file |
+| VML of the dialect, whatever its status is | A page (§9.1) |
+| An error status | A failure (§9.1) |
+| HTML, XHTML, VML of another dialect, or nothing at all: no type and no content | A failure |
+| Everything else: a PDF, a picture, a video, an archive, a text, JSON, an unknown type | A file |
+
+- The type is the computed type of the HTML Standard, without parameters. So the engine finds it out from the content if the server sends none.
+- An unknown word in `Content-Disposition` means the same as `attachment`, but `inline` changes nothing ([RFC 6266, Section 4.2](https://datatracker.ietf.org/doc/html/rfc6266#section-4.2)).
+- Another website opens in the browser, whatever it sends, also after a redirect (§9.1). Only its answer to a `post` can be a file. If it is none, §4.5 says what happens.
+- Some servers send a page with the wrong type. If a file begins like a VML page, the engine SHOULD say so with `CRANE_EVENT_CONSOLE`, as a warning.
+
+#### From the Engine to the Client
+
+1. **The Offer:** `CRANE_EVENT_FILE` comes as soon as the headers are there. The engine loads no more until the client has answered.
+2. **The Answer:** The client calls `respondFile(fileID, path)`. It MUST do so at once, before it asks the user anything, because a server does not wait for long. `path` is the full path of a file that does not exist yet, in a folder that the client has made for this file alone. Without a `path`, the client refuses the file, and the engine ends the connection.
+3. **The Content:** The engine writes it into the file as it comes. A file can have many gigabytes, so the engine and the client MUST NOT hold all of it in memory.
+4. **How Much Is There:** `CRANE_EVENT_FILE_PROGRESS` says it, at most ten times a second, and once at the end. `received` counts the bytes in the file. `size` is missing if the server does not say it, or if it compresses the content.
+5. **Cancelling:** The client calls `respondFile` again, without a `path`. After that, no event comes for this file.
+6. **Errors:** If the connection breaks, the engine SHOULD go on where it has stopped, as browsers do with `Range`. If that does not work, or if the file ends too early, `state` is `2`. If the file cannot be written, for example because the disk is full, `state` is `3`. The engine deletes every file that it does not finish.
+
+A file belongs to the tab and not to the page, so the user can go on to other pages. When the tab closes, its files end, too. For `retry(tabID, true)`, a file that has broken off counts as a navigation that has failed. So a `post` asks first (§4.5). `retry(tabID, false)` leaves such a file alone.
+
+#### Safety
+
+1. **Only After a Tap:** `has_user_activation` says whether the user had just tapped or pressed a key when the navigation began (§9.1), however long the server has needed since. It is also true if the client has begun the navigation, for example with a deep link. If it is false, the client MUST refuse the file and emits `FYRE-NAV-004`. The event uses up the tap, so a page cannot load several files with one.
+2. **The Name** comes from the server. The engine finds it as the [HTML Standard](https://html.spec.whatwg.org/multipage/links.html#downloading-resources) says: in the header, or else in the last part of the address. It MUST take only the last part of a path. It MUST leave out control characters, characters that change the direction of the text (U+061C, U+200E, U+200F, U+202A to U+202E, and U+2066 to U+2069), and dots and white space at both ends. It shortens the name to 200 bytes, but keeps the ending. If nothing is left, `name` is empty.
+3. **The Ending:** The client adds the usual ending of `type` if the name has none. It does the same if the system would run a file with this ending as a program, but `type` says that it is something else. So a PDF with the name `invoice.pdf.exe` becomes `invoice.pdf.exe.pdf`. An unknown type (`application/octet-stream`) says nothing. The client always shows the name with its ending. For an empty name, it has a word of its own.
+4. **Programs and HTML:** The client MUST NOT open a program, a script or an HTML file. The user can only save them.
+5. **The Mark:** Some systems have a mark for files from the internet, such as the quarantine of macOS and the Mark of the Web of Windows. The client MUST set it before the user gets the file.
+6. **Another Website:** If `url` does not lead to one of the app's own sites, the client shows its host.
+
+#### What the User Gets
+
+1. **While the File Loads,** the client changes nothing on the page, and not the link either. If the file is not there after one second, it shows the name, how much of it is there, and a button to cancel. The page stays usable.
+2. **When the File Is There,** the client shows it in the preview of the system, or in the app that the system has for this type. With `is_attachment`, the server wants the user to save it. Then, and also if nothing can show it, the client opens the dialog in which the user chooses a place. That can be while the file still loads. A preview from which the user can save the file, such as Quick Look on an iPhone, is enough for both.
+3. **If the User Has Gone On** to another page, nothing opens by itself. The client says that the file is there, and opens it after a tap.
+4. **If It Does Not Work,** the client says so in its own words, in the language of the user. With the `state` `2`, the user can try again.
+5. **Without a Place for Files,** as on an Apple TV and an Apple Watch, the client refuses the file. It tells the user the name, and that this device cannot open it.
+6. **If the Tab Has Shown No Page Yet,** the client also shows the `error` screen (§9.3) behind the file. A window that a script has opened closes with the file instead.
+7. **What the App Can Change:** An app can refuse files or deal with them itself, for example to show a PDF in a view of its own. A client offers a function for that. It gets what `CRANE_EVENT_FILE` says, and the file when it is complete.
+8. **Cleaning Up:** The client deletes a file when the user no longer needs it, and at the start of the app all that are left.
 
 ---
 
@@ -1578,7 +1712,7 @@ Desktop windowed clients (macOS, Linux, Windows — including GPUI, Slint, Iced,
 - **Live Window Titlebar:** Configure proper native window chrome (`TitlebarOptions.title` / OS window title) and update it dynamically whenever navigation commits a route `<title>` (falling back to the application display name).
 - **Minimum Window Size (`window_min_size`):** Enforce a sensible minimum window size so sidebars, toolbars, forms, and dialogs never collapse or clip into unusable geometry.
 - **Native macOS Menu Bar & Standard Shortcuts:** On macOS, desktop applications MUST install a standard native menu bar containing **`App`**, **`File`**, **`Edit`**, **`View`**, and **`History`** menus wired to standard shortcuts: **`⌘Q`** (Quit), **`⌘W`** (Close Window), **`⌘C`** (Copy), **`⌘X`** (Cut), **`⌘V`** (Paste), **`⌘A`** (Select All), **`⌘R`** (Reload), and **`⌘I`** (Toggle Source Inspector) — with equivalent platform-standard accelerators (`Ctrl+Q`/`Ctrl+W`/`Ctrl+C`/`Ctrl+X`/`Ctrl+V`/`Ctrl+A`/`Ctrl+R`/`Ctrl+I`) on Linux and Windows.
-- **Clean Quit-on-Last-Window-Close:** Closing the last desktop window (or triggering Quit) MUST invoke `flushStorage()` and `shutdown()` cleanly, release native handles/threads, and terminate the process with **zero zombie processes** or hung background tasks.
+- **Clean Quit-on-Last-Window-Close:** Closing the last desktop window (or triggering Quit) first asks where a page wants it (§9.5). Then it MUST invoke `flushStorage()` and `shutdown()` cleanly, release native handles/threads, and terminate the process with **zero zombie processes** or hung background tasks.
 
 #### 2. HiDPI / Retina Typography & Monospace Source Inspector
 - **Crisp Scaled Vector/TTF Fonts:** GUI clients MUST render crisp vector/TTF/OTF system or bundled fonts rasterized at the display's true `DisplayFramebufferScale` / device pixel ratio (`scale_factor`).
@@ -1621,7 +1755,7 @@ Every conformant Fyre client MUST emit structured diagnostics (`FyreDiagnosticEv
 | **`FYRE-NAV-001`** | `warning` | `navigation` | Navigation destination or modal sheet failed to mount within watchdog timeout | Log actionable layout/presenter collision hint; keep session responsive |
 | **`FYRE-NAV-002`** | `warning` | `navigation` | Popped navigation destination remained mounted after `pop` / `popToRoot` | Reconcile navigation path and log presenter-hierarchy hint |
 | **`FYRE-NAV-003`** | `warning` / `error` | `navigation` | Navigation load failure, rejected unsafe deep link, or corrupt/oversized `FyreRestorableSessionState` (`> 64 KiB`) | Display non-blocking Retry/Dismiss error banner (if `<body>` exists) or lifecycle `error` template; drop unsafe deep link / stale restore state |
-| **`FYRE-NAV-004`** | `warning` | `navigation` | A page asked for another website or a new window without a tap, or the first address of the app led to a site that is not one of its own (§9.1) | Open nothing; if the tab has shown no document yet, show the lifecycle `error` screen |
+| **`FYRE-NAV-004`** | `warning` | `navigation` | A page asked for another website, a new window or a file (§9.6) without a tap, or the first address of the app led to a site that is not one of its own (§9.1) | Open nothing, and refuse the file; if the tab has shown no document yet, show the lifecycle `error` screen |
 | **`FYRE-FORM-001`** | `error` | `form` | A control has a wrong value, but the client cannot show it, for example in a closed sheet (§4.5). So the user does not see why the form was not sent | Name the control with its `name`, and say what is wrong. Open nothing |
 | **`FYRE-CALL-001`** | `warning` | `capability` | A call was refused because its page is not one of the app's own sites, or because it needs a tap (§7.4, §8.2). Also a modifier that opens a dialog for files in an app without `fyre.filePicker` (§8.2) | Answer the call with `NotAllowedError`. The modifier does nothing |
 | **`FYRE-REG-001`** | `error` | `general` | A view, a modifier or a native function was registered after `FyreEngine.start()` (§3.5) | Change nothing. Name it, and say that it has to be registered before `start()` |
@@ -1700,14 +1834,14 @@ Every conformant Fyre client MUST ship an automated test suite covering all **11
 > [!IMPORTANT]
 > **Prohibition of Hollow Conformance Tests:** Tests that only assert `node_count > 0`, `pixels > 1000` (or non-blank pixel counts), hidden/internal controller fields, or a single `reconcile()` pass are strictly **FORBIDDEN** as conformance evidence. Every client MUST prove real multi-frame interactive widget mutation, preserved native widget identity, non-zero rendered geometry bounds, and dual-theme visual fidelity (Category 11).
 
-1. **`FYRE_WIRE_V2` & Bridge Parity (`fyre-tck` Golden Vectors):** Round-trip tests for magic bytes `02 52 59 46` (`0x46595202`), all 14 `RenderOp`s (including `SetControlState.acknowledged_edit_revision`), all 8 `ControlState`s (including UTF-16 code-unit `selection_start`/`selection_end`), all **7 `InputEvent`s (`0..6`; asserting `tag = 7` is rejected!)** with `edit_revision`, `Key` bitmask (`1|2|4|8|16`), and `IME` `phase = 3 (cancel)`, all 14 Host Events (including `CRANE_EVENT_FONT_FACE` `node_id` + raw `opt_bytes`), a commit with an `animation` and with lifecycle templates in `reset_document`, every record of §4.2, physical `CSSEnv` (`top`/`right`/`bottom`/`left`/`keyboard_height`), `UInt64.max` node IDs, IEEE-754 floats, strict UTF-8 rejection on `str` fields, pre-allocation remaining-byte bounds checks, commit-wide `<= 500,000` node budget, exact-consumption trailing-byte rejection, `GeometrySnapshot` hit-testing, and RFC 9110 `Accept` parse/format (confirming `color-scheme` always resolves to concrete `light` or `dark` and canonical 19 `target` tokens).
+1. **`FYRE_WIRE_V2` & Bridge Parity (`fyre-tck` Golden Vectors):** Round-trip tests for magic bytes `02 52 59 46` (`0x46595202`), all 14 `RenderOp`s (including `SetControlState.acknowledged_edit_revision`), all 8 `ControlState`s (including UTF-16 code-unit `selection_start`/`selection_end`), all **7 `InputEvent`s (`0..6`; asserting `tag = 7` is rejected!)** with `edit_revision`, `Key` bitmask (`1|2|4|8|16`), and `IME` `phase = 3 (cancel)`, all 18 Host Events (including `CRANE_EVENT_FONT_FACE` `node_id` + raw `opt_bytes`), a commit with an `animation` and with lifecycle templates in `reset_document`, every record of §4.2, physical `CSSEnv` (`top`/`right`/`bottom`/`left`/`keyboard_height`), `UInt64.max` node IDs, IEEE-754 floats, strict UTF-8 rejection on `str` fields, pre-allocation remaining-byte bounds checks, commit-wide `<= 500,000` node budget, exact-consumption trailing-byte rejection, `GeometrySnapshot` hit-testing, and RFC 9110 `Accept` parse/format (confirming `color-scheme` always resolves to concrete `light` or `dark` and canonical 19 `target` tokens).
 2. **`DialectManifest` Boot Registration, Case Sensitivity & 1:1 Manifest Truth:** Round-trip `registerDialectManifest` + `CRANE_QUERY_DIALECT_MANIFEST (14)` + `crane_wire_to_json (6)`; verify pre-start custom views, modifiers, and native functions are frozen at `engine.start()` while runtime capability availability/permissions remain dynamically observable; verify rejection of all **9 exact lowercase reserved envelope tags** (`vml`, `head`, `body`, `title`, `meta`, `link`, `script`, `style`, `template`) via case-sensitive `std.mem.eql` with `CRANE_MOCK_ERR_INVALID_ARGUMENT` + `FYRE-TAG-004`; acceptance of PascalCase `<Link>`, `<Title>`, `<Template>`; exact case lookup vs. O(1) case-insensitive suggestion (`FYRE-TAG-002`); manifest-driven control state and `form_role`; and **1:1 truth parity** confirming every advertised element, modifier, and capability genuinely renders/executes on the native toolkit (zero stubs, zero parser↔renderer key drift, zero ghost modifiers — §3.4 & §6.4).
 3. **Calls From a Page (Canonical JSON Schemas):** End-to-end tests exercising `crane_mock_host_emit_call` and `crane_mock_host_respond_call` through the host C ABI / JNI, verifying that a site that is not one of the app's own and a missing tap are refused, exact canonical dot-separated capability IDs (`fyre.clipboard`, `fyre.filePicker`, `fyre.files`, `fyre.share`, `fyre.haptics`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications`), exact §8.2 JSON schemas, rejection of forbidden `fyre.filePicker` `"list"` methods, rejection of `file://` URLs in `fyre.share`, zero hardcoded fake geolocation/motion readings, live OS/terminal I/O wiring, non-blocking execution off the UI thread, and unregistered capability/function error handling.
 4. **2,000-Depth Iterative Stack Safety, DAG Rejection & Repair:** Verify that a missing commit, a commit that cannot be decoded and one that names an unknown node each leave the tree as it was and lead to exactly one `requestResync`, and that the copy is accepted with any newer number (§4.4). Construct, wire-encode, wire-decode, apply (`ResetDocument`), copy, and teardown a **2,000-deep** chain without stack overflow; verify intra-subtree duplicate IDs and shared-reference binary DAGs are rejected cleanly (`FYRE-BRIDGE-001`) in O(N).
 5. **Adversarial VML, URL, Image & Modifier Fuzz Matrix:** Fuzz every registered modifier and `SafeAttributes` parser with `> 32 KiB` inputs, `> 128` chained modifiers, `> 64` nested parens, `> 1,024` AST nodes, `NaN`/`±Infinity`, inverted ranges, unbalanced quotes, forbidden two-way `$`-prefixed binding syntax, disallowed host-language tokens (`struct`, `func`, trailing `{}`), addresses that §5.3 does not allow, such as `file:///etc/hosts`, `javascript:alert(1)`, `intent:`, `data:text/html`, and hosts that hide behind `\`, a tab or a line break (also for a click on a `<Link>`), and `> 4,096 × 4,096` pre-decode image decompression bombs — asserting **zero crashes**, zero unbounded allocation, and expected `FYRE-MOD-*` / `FYRE-ATTR-001` diagnostics.
 6. **VSS Conformance:** External `text/<dialect>+vss` + `@import` `text/vss` + inline `<style>`, `@layer` precedence, `@media` live reactivity via `setClientProfile` (including `dynamic-type`, `theme`, `compositor`, `cols`, `rows`, and canonical `target` tokens), truthful `@supports` with real `crane_supports_probe_fn` signature probing (returning `false` for unimplemented/ghost modifiers), `&` nesting, `--*` inheritance & `var()` fallback, strictly one-way `attr()` (all 9 types), `reset;`, VSS §11 context partitioning (`FYRE-MOD-003`), and interned `style_table` diffs.
 7. **4-Tier `<head>` Lifecycle & Canonical-Origin Isolation:** Verify Tier 1 → Tier 2 → Tier 3 → Tier 4 priority, **strict canonical-origin (`scheme://host[:port]`) partitioning for BOTH Tier 1 AND Tier 2** (verifying navigating `https://a.example` → `https://b.example` never bleeds prior-origin templates), **real VML/VSS rendering of Tiers 1–3 lifecycle templates** (never discarded for hardcoded fallback cards), SHA-256 async off-UI-thread disk persistence (`schemaVersion = 1`, `<= 128 KiB`, `<= 32` origins LRU), non-destructive merge when a page omits lifecycle templates, corrupt cache recovery (`FYRE-LIFECYCLE-001`), `overlay` vs `replace` preserving `FyreNodeStore`, `<Button action="retry|reload|back">`, `<Text context="...">`, and PWA offline-connected non-interference.
-8. **Navigation, Modals, Dialogs & Deep Links:** Stack push/replace/pop/popToRoot, `goHistory` clamping (`±1024`), distinct `sheet` vs `fullScreenCover`, a covered page that keeps its scroll position, its cursor and its views, and sends nothing (`FYRE-EVT-002`), a failed "back" that brings the page before it again, FIFO `pendingDialogs` matched by `requestID`, own sites versus other websites for every row of the table in §9.1, a page with an error status, which is shown, an error status without a page and an answer that is not VML, which both fail, deep-link path-traversal/scheme rejection, and 64 KiB `FyreRestorableSessionState` round-trip.
+8. **Navigation, Modals, Dialogs & Deep Links:** Stack push/replace/pop/popToRoot, `goHistory` clamping (`±1024`), distinct `sheet` vs `fullScreenCover`, a covered page that keeps its scroll position, its cursor and its views, and sends nothing (`FYRE-EVT-002`), a failed "back" that brings the page before it again, every row of the table in §9.5, with a yes, a no and a page that does not answer, a swipe, a sheet and a window that stay until the engine has answered, FIFO `pendingDialogs` matched by `requestID`, own sites versus other websites for every row of the table in §9.1, a page with an error status, which is shown, and every other row of the table in §9.6, a file without a tap, with a dangerous name, or that is cancelled, breaks off or does not fit on the disk, deep-link path-traversal/scheme rejection, and 64 KiB `FyreRestorableSessionState` round-trip.
 9. **16-Route Zero-Diagnostic Showcase Sweep & 10k-Row Virtualization:** Programmatically boot the full showcase controller, navigate through all 16 routes (except intentional resiliency triggers on `/resiliency`), render real frames across every route, assert **0 unexpected `FYRE-*` warnings or errors** and non-empty rendered native trees with valid `GeometrySnapshot` frames, and verify 10,000-row virtualized `<List>`/`<Table>` rendering on desktop/mobile/TUI instantiates only visible rows + overscan.
 10. **Concurrency, FFI Safety, DevTools Hardening, Race & Resource Hygiene:** Run under the host ecosystem's race/memory verification tools (`go test -race ./...`, Swift 6 strict concurrency + leak assertions, AddressSanitizer / LeakSanitizer on C++/Rust/Zig, JVM/Android coroutine leak checks), verifying zero-unwind FFI/cgo/JNI callback trampolines (`catch_unwind` / `recover()`), read/write handle lifetime locks against concurrent `destroy()` UAF, GC-cycle callback teardown on `Close()`, off-UI-thread I/O (zero `runBlocking` on Main), deterministic GPU texture / `CssProvider` / `ImFontAtlas` / `URLSession` cleanup, and DevTools/MCP loopback-only bind + 256-bit Bearer token + cross-origin `403` enforcement.
 11. **Real Multi-Frame Interactive UI Verification (MANDATORY — Anti-Hollow-Test Gate):** Drive the real native UI tree / frame loop across multiple interactive frames (NEVER asserting only `node_count > 0`, `pixels > 1000`, hidden controller fields, or a single `reconcile()` pass):
@@ -1746,7 +1880,7 @@ Every conformant Fyre client ships a **16-route interactive showcase** driven en
 | 10 | `/graphics` *(TUI: `/charts`)* | **Graphics, Shapes & Charts** | Shapes (`Rectangle`, `RoundedRectangle`, `Circle`, `Capsule`), gradients, borders, shadows, or Braille `<Canvas>`/`<Sparkline>`/`<BarChart>` on TUI |
 | 11 | `/animations` | **Motion & Animations** | Declarative springs, transitions, keyframe/phase loops (or tick-driven TUI animations) honoring `reducedMotion` |
 | 12 | `/media` | **Images & Symbols** | Native icons/symbols, `<AsyncImage>` with `phase.empty`/`phase.success`/`phase.failure` slots and pre-decode `4096×4096` bounds (or half-block truecolor/ASCII fallback on TUI) |
-| 13 | `/navigation` | **Navigation, Sheets & Dialogs** | Push/pop stack (`/navigation/detail-1`, `/navigation/detail-2`), `goBack`/`goForward`/`popToRoot`, distinct `sheet` vs `fullScreenCover` (verifying unidirectional open → `dismiss`/`close` event → commit → reopen), `alert`/`confirm`/`prompt` |
+| 13 | `/navigation` | **Navigation, Sheets & Dialogs** | Push/pop stack (`/navigation/detail-1`, `/navigation/detail-2`), `goBack`/`goForward`/`popToRoot`, distinct `sheet` vs `fullScreenCover` (verifying unidirectional open → `dismiss`/`close` event → commit → reopen), `alert`/`confirm`/`prompt`, a page that asks before the user leaves it (§9.5), and a link to a file (§9.6) |
 | 14 | `/lifecycle` | **Lifecycle Templates & Offline** | Live triggers for `launch`, `connecting`, `disconnected`, `error` genuinely rendered from `<head>` VML templates across `overlay` & `replace`, canonical-origin Tier 1/2 isolation, offline-cached vs uncached routes, `action="retry\|reload\|back"`, `context="..."` |
 | 15 | `/resiliency` | **Resiliency & Diagnostics Lab** | Intentional unknown tags (`FYRE-TAG-001`), casing typos (`FYRE-TAG-002`), missing slot (`FYRE-TAG-003`), reserved tag collision (`FYRE-TAG-004`), malformed modifiers (`FYRE-MOD-001..004`), `NaN`/unsafe URL (`FYRE-ATTR-001`), throwing view (`FYRE-VIEW-001`), 14-attribute standard WAI-ARIA & focus tests + live diagnostic feed |
 | 16 | `/benchmark` | **Benchmark & Diff Stress** | Rapid incremental `RenderOp` diff burst (100–500 nodes) + 10k-row virtualized scroll metrics reporting live commit-to-frame latency |
