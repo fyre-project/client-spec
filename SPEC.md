@@ -440,7 +440,7 @@ StateAttribute :=
 
 - **A date** is `2026-12-24T18:30`, in the time zone of the user (`tz` in the profile), without seconds. If the control is `day_only`, it is `2026-12-24`, and if it is `time_only`, `18:30`. In an attribute, a date without a time zone means that of the user, too. The engine converts one with a time zone, such as `2026-12-24T17:30:00Z`.
 - **A number or a date outside of its range** is moved to the nearest end. Of several days, those outside are left out. If the lowest value is above the highest one, the engine swaps them.
-- **A color** is written as in HTML: `#1a2b3c`, or `color(srgb 0.1 0.17 0.24 / 0.5)` if it is translucent. The engine writes it like that. A client can send any color of CSS.
+- **A color** is written as in HTML: `#1a2b3c`, or `color(srgb 1 0.501961 0 / 0.4)` if it is translucent. Each of the four numbers is rounded to a multiple of 1/255, and has at most six digits after the point. The engine writes it like that. A client can send any color of CSS.
 
 **A Control Without a Value:** `default_value` counts if the element has none of its `value_attributes`, so a `<Section>` without `isExpanded` is open. A `<DatePicker>` and a `<ColorPicker>` cannot be empty, so they need a default: `#000000` for a color, as in HTML, and `now` for a date, which is the moment when the element came into the page. Without a default, the value is empty or false, and a number is the lowest of its range, or 0. What the page sets always counts. If it takes the attribute away, the default counts again, unless the user or a script has set another value since.
 
