@@ -10,7 +10,7 @@ The Fyre clients prove distinct Conformance Classes (`SPEC.md` §1.2) and implem
 - **Layer 2 Runtime Patterns:**
   - `@MainActor` + `@Observable` fine-grained reactive `FyreNodeStore` & `FyreNode` with strictly unidirectional event dispatch (SwiftUI `Binding<T>` wrappers read DOM state one-way and dispatch upward DOM events only — zero client-side DOM attribute writeback).
   - Hand-maintained SwiftUI modifiers across `View`, `Text`, `Image`, and `Shape` contexts with 512-entry LRU cache (`modifierGeneration` invalidation), 32 KiB / 128-mod / 64-depth / 1,024-AST DoS caps, and VSS §11 context partitioning (`FYRE-MOD-003`).
-  - Frozen swipe-back navigation snapshots (16-entry LRU, `@Environment(\.fyreIsFrozenSnapshot)` suppressing stale events with `FYRE-EVT-002`).
+  - Covered pages that keep their views, so that a swipe shows the page below at once, and that send nothing (`@Environment(\.fyreIsFrozenSnapshot)`, `FYRE-EVT-002`; the last 16).
   - `CoreText` runtime web font registration (`FyreFontRegistry`, `CRANE_EVENT_FONT_FACE` raw binary `font_bytes`, 16 MiB cap, `FYRE-FONT-002` on WOFF/WOFF2) + `FyreImageLoader` (pre-decode `4096×4096` cap) + pluggable `FyreImageResourceFetcher` / `FyreFontResourceFetcher`.
   - Vision Pro spatial scenes (`<RealityView>`, `<Model3D>`, `.glassEffect()`), Apple TV 10-foot focus cards, Apple Watch compact vertical pages.
 - **Layer 3 Privacy-Isolated Opt-In Modules:** `FyreLocation` (`CoreLocation`), `FyreMotion` (`CoreMotion`), `FyreNotifications` (`UserNotifications`) — verified via `otool -L` Release linkage audit + `PrivacyInfo.xcprivacy`.
@@ -22,7 +22,7 @@ The Fyre clients prove distinct Conformance Classes (`SPEC.md` §1.2) and implem
 - **Layer 2 Runtime Patterns:**
   - Single normalized dialect `jetpack` (`text/jetpack+vml`, `text/jetpack+vss`, `<!doctype jetpack+vml>`) rendering via Jetpack Compose Material 3.
   - VSS §11 separation: extracts Material 3 text/container properties (`fontSize`, `fontWeight`, `containerColor`, `tonalElevation`) alongside ordered Compose `Modifier` chains (`fillMaxWidth()`, `padding()`, `clip()`, `shadow()`, `background()`).
-  - Rich `<Text>` via `AnnotatedString`, `FyreFontRegistry` (`Typeface.createFromFile` from raw `font_bytes`), `FyreImageLoader` (`inJustDecodeBounds` pre-decode cap), canonical-origin 4-tier `<head>` lifecycle cache (SHA-256 disk JSON), 16-entry frozen snapshot LRU, and full 27-code `FYRE-*` catalog.
+  - Rich `<Text>` via `AnnotatedString`, `FyreFontRegistry` (`Typeface.createFromFile` from raw `font_bytes`), `FyreImageLoader` (`inJustDecodeBounds` pre-decode cap), canonical-origin 4-tier `<head>` lifecycle cache (SHA-256 disk JSON), covered pages (the last 16), and full 27-code `FYRE-*` catalog.
   - Coroutine-driven declarative motion (`<AnimatedBox>`, `<KeyframeAnimator>`, `<PhaseAnimator>`, `<AnimatedCounter>`, `<AnimatedVisibility>`, `<Crossfade>`).
   - Separate Wear OS module (`:app-wear`) + Leanback TV launcher activity & `320×180` TV banner.
 - **Layer 3 Privacy-Isolated Opt-In Modules:** `:fyre-location`, `:fyre-motion`, `:fyre-notifications` — verified via `aapt2 dump permissions` Release audit so core AAR/starter APK merges zero dangerous permissions.
@@ -65,7 +65,7 @@ The Fyre clients prove distinct Conformance Classes (`SPEC.md` §1.2) and implem
 - **Layer 1 Bridge:** Static `libcrane_mock.a` via Go `cgo` (`#include "crane_mock.h"`).
 - **Layer 2 Runtime Patterns:**
   - Elm-architecture `Model`/`Update`/`View` loop (`charm.land/bubbletea/v2`) with `MouseModeCellMotion` and exact 1-cell-accurate `HitRect` registry + live `GeometrySnapshot` cell updates + 10k-row virtualized lists/tables.
-  - Boot-frozen `DialectManifest` registration, `RegisterElement` / `RegisterModifier` / `RegisterFunction` / `RegisterCapability` (OSC 52 clipboard, BEL haptics, OSC 9/99 notifications, interactive TUI `pick` file selector), 16-entry LRU frozen snapshots (`FYRE-EVT-002`), canonical-origin SHA-256 Tier-2 lifecycle disk cache, and hardened loopback/Bearer/Origin DevTools + MCP JSON-RPC server.
+  - Boot-frozen `DialectManifest` registration, `RegisterElement` / `RegisterModifier` / `RegisterFunction` / `RegisterCapability` (OSC 52 clipboard, BEL haptics, OSC 9/99 notifications, interactive TUI `pick` file selector), covered pages that send nothing (`FYRE-EVT-002`; the last 16), canonical-origin SHA-256 Tier-2 lifecycle disk cache, and hardened loopback/Bearer/Origin DevTools + MCP JSON-RPC server.
   - Strictly `-race` clean under `go test -race ./...`.
 - **Layer 4 Showcase & Tooling:** 16 routes (`/counter`, `/terminal-native`, `/vss`, ... `/benchmark`), 3-tab syntax-highlighted Source Inspector + Copy button, `examples/fyre-starter`, `scripts/sync-crane-mock.sh`, `scripts/run-showcase.sh`, `scripts/benchmark.sh`.
 
