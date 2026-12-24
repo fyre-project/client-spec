@@ -739,11 +739,11 @@ The comparison ignores the case of ASCII letters. The default name of a modifier
 **Follow the Pointer Only When Asked:** Following the pointer over every element makes drawing and scrolling slower, and few pages need it. So a client MUST NOT do it by itself.
 
 - A page needs the pointer while one of its rules has `:hover`, also a rule that does not apply now, or while a script listens for the pointer. The engine sends `CRANE_EVENT_HOVER` when that starts and when it stops.
-- While `is_wanted` is true, the client sends `hover` for each element that the pointer enters or leaves. Otherwise it does so only for an element with a modifier of its own for that, such as `onHover`. It never sends the same change twice.
+- While `is_wanted` is true, the client sends `hover` for each element that the pointer enters or leaves. The pointer is over the element that a click there would reach, and over every element around it. Otherwise it does so only for an element with a modifier of its own for that, such as `onHover`. It never sends the same change twice.
 - Every `reset_document` sets it back to false, also a full copy (§4.4). If the page needs the pointer, the event follows.
 - After false, the engine forgets where the pointer was, because nobody says any more when it leaves an element.
 
-**Prepared Elements:** The client prepares an element for exactly the modifiers in `prepared_modifiers`. If `resolved_styles` is absent, it prepares it for those in its `style` attribute. It ignores bits without a name. An element whose byte stays the same MUST keep its view.
+**Prepared Elements:** The client prepares an element for the modifiers in `prepared_modifiers`, and for no others. Two kinds of elements MAY always be prepared: one that would lose something if it was built anew, such as what the user has typed, the focus or a scroll position, and one that has had such a modifier before. If `resolved_styles` is absent, it prepares it for those in its `style` attribute. It ignores bits without a name. An element whose byte stays the same MUST keep its view.
 
 **One Font for Each `<FontFace>`:** A new event for an element replaces its font. A file that the client still waits for no longer counts. An element that a commit only moves gets no event and keeps its font. When an element goes for good, its font goes with it, and the engine sends nothing for that. A full copy repeats no font. When a page comes back from the history (`is_restored`), all its fonts come again, because the client may have dropped them. A client that still has the same font for the element does nothing, and sends no second `load`. The font of a stylesheet comes when its rule starts to apply, also if the rule has only been away for a while.
 
