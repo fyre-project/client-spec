@@ -128,17 +128,19 @@ Every conformant Fyre client MUST organize its codebase and package/target graph
 │     `haptics`) + structured `FyreDiagnostics` (`FYRE-*`)                     │
 ├──────────────────────────────────────────────────────────────────────────────┤
 │ Layer 1: Bridge Adapter (`fyre-bridge` / `fyre-bridge-rs` / `fyre-bridge-cpp`)│
-│   Thin FFI/JNI/cgo binding over `fyre-project/crane-mock` (or real `crane`)  │
+│   • Idiomatic `FyreEngineHost` interface, and the values that cross it,      │
+│     such as `RenderCommit` and `GeometrySnapshot`: links NO engine           │
+│   • One module for each engine (`crane-mock` or real `crane`), which the     │
+│     application chooses: thin FFI/JNI/cgo binding and lossless iterative     │
+│     `FYRE_WIRE_V2` encoder/decoder (verified via fyre-tck)                   │
 │   • ZERO hand-written VML XML parsers, VSS Core cascades, or mock hosts      │
-│   • Lossless iterative `FYRE_WIRE_V2` encoder/decoder (verified via fyre-tck)│
-│   • Idiomatic `FyreEngineHost` interface + `GeometrySnapshot` wrapper        │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
 > **Shared Layer-1 Bridges & Compatibility Kit:** Rust clients (`fyre-gtk`, `fyre-iced`, `fyre-gpui`, `fyre-ratatui`, and new Rust clients) SHOULD reuse the shared **`fyre-bridge-rs`** crate; C/C++ clients (`fyre-qt`, `fyre-dear-imgui`, `fyre-lvgl`, and new C++ clients) SHOULD reuse **`fyre-bridge-cpp`**. All clients validate wire codecs, fuzz matrices, and conformance vectors against the shared **`fyre-tck`** Technology Compatibility Kit.
 
 Layer dependency direction MUST be strictly acyclic:
-- **Layer 1 (`fyre-bridge`)** depends ONLY on the native engine binary (`libcrane_mock` / `CraneMock.xcframework` / `libcrane`) and host language standard library.
+- **Layer 1 (`fyre-bridge`)** has two parts. The interface depends ONLY on the standard library of the host language. The module of an engine depends on the interface and on the binary of that engine (`libcrane_mock` / `CraneMock.xcframework` / `libcrane`). Layers 2 and 3 MUST depend on the interface alone, so an application links only the engine that it uses.
 - **Layer 2 (`fyre-<dialect>`)** depends on Layer 1 and the target UI toolkit. Layer 2 MUST NOT depend on Layer 3 or Layer 4.
 - **Layer 3 (`fyre-location`, `fyre-motion`, `fyre-notifications`, ...)** depends on Layer 1 (capability protocols/interfaces) and OS privacy frameworks (`CoreLocation`, `CoreMotion`, `UserNotifications`, Android `FusedLocationProviderClient` / `SensorManager` / `NotificationManagerCompat`, Qt Positioning / Sensors / DBus).
 - **Layer 4 (`fyre-showcase-kit`, showcase executable, `Example/FyreStarter`)** depends on Layer 2 (and MAY optionally depend on Layer 3 for showcase demos if isolated from the core library target).
@@ -1378,12 +1380,12 @@ Core runtime targets (`FyreSwiftUI`, `fyre-jetpack`, `fyre-qt`, `fyre-gtk`, `fyr
 
 #### Pluggable Authenticated Resource Fetchers
 To ensure remote images and fonts inherit Crane's cookies, TLS trust store, Service Workers, and proxy settings when connected to real Crane (while working standalone via OS HTTP clients against `crane-mock`), GUI clients MUST define two injectable interfaces on `FyreEngine`:
-1. **`FyreImageResourceFetcher`:** `fetchImageData(from: url, for: page, maxBytes: Int) -> { data, statusCode? }`
-2. **`FyreFontResourceFetcher`:** `fetchFontData(from: url, for: page, maxBytes: Int) -> { data, statusCode? }`
+1. **`FyreImageResourceFetcher`:** `fetchImageData(from: url, for: page, maxBytes: Int) -> { data, statusCode?, mayBeKept? }`
+2. **`FyreFontResourceFetcher`:** `fetchFontData(from: url, for: page, maxBytes: Int) -> { data, statusCode?, mayBeKept? }`
 
 The page chooses the address of an image, a font or a 3D model. `FyreImageResourceFetcher` also fetches 3D models. So a fetcher that works standalone MUST NOT send the host app's cookies or credentials, and MUST NOT store cookies. `page` is the address of the page that wants the file. A fetcher MUST keep the files and the connections of each origin apart (§5.3): an open connection also answers sooner. One that works standalone SHOULD have an HTTP cache in memory, because each new page asks again (§10.2).
 
-For a file that is not in this cache, mostly because it is too large, the fetcher MUST ask with the `ETag` and the `Last-Modified` of the file that the client still has, and after a `304` the client keeps that file. Only the address that the file has come from after all redirects hears of it, and only for a page of the same origin. After `Cache-Control: no-store`, the client MUST NOT remember either of them, and with `Vary: *` no `Last-Modified`.
+For a file that is not in this cache, mostly because it is too large, the fetcher MUST ask with the `ETag` and the `Last-Modified` of the file that the client still has, and after a `304` the client keeps that file. Only the address that the file has come from after all redirects hears of it, and only for a page of the same origin. After `Cache-Control: no-store`, the client MUST NOT remember either of them, and with `Vary: *` no `Last-Modified`. A fetcher says with `mayBeKept: false` that the server has sent the file with `no-store`. Otherwise the client may keep it (§10.2).
 
 ### 8.3 Reference Client Capability Support Matrix
 
@@ -1403,7 +1405,7 @@ Only genuinely implemented capabilities backed by real OS/terminal I/O are adver
 
 Every GUI Fyre client shipping opt-in privacy modules MUST enforce an automated **Privacy Isolation Audit** on Release builds of its core runtime & starter app:
 
-- **Apple (`fyre-swiftui`):** Run `otool -L` on Release binaries linked only against `FyreSwiftUI` + `FyreBridge` and assert **ZERO** linkage against `CoreLocation.framework`, `CoreMotion.framework`, `UserNotifications.framework`, `AVFoundation.framework`, `Contacts.framework`, or `Photos.framework`, AND ship a valid `PrivacyInfo.xcprivacy` manifest that names every required-reason API that the client or its engine library calls, each with its reason.
+- **Apple (`fyre-swiftui`):** Run `otool -L` on Release binaries linked only against `FyreSwiftUI` + `FyreBridge` and assert **ZERO** linkage against `CoreLocation.framework`, `CoreMotion.framework`, `UserNotifications.framework`, `Contacts.framework`, or `Photos.framework`, and no use of the classes of `AVFoundation.framework` for the camera and the microphone (the framework itself plays the videos of `<VideoPlayer>` and asks for nothing), AND ship a valid `PrivacyInfo.xcprivacy` manifest that names every required-reason API that the client or its engine library calls, each with its reason.
 - **Android (`fyre-jetpack`):** Run `aapt2 dump permissions` on the core AAR / starter APK built without opt-in modules and assert **ZERO** merged dangerous permissions (`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `POST_NOTIFICATIONS`, `BODY_SENSORS`, `CAMERA`, `READ_CONTACTS`).
 - **Desktop / C++ (`fyre-qt`):** Inspect `CMakeLists.txt` target link libraries (`INTERFACE_LINK_LIBRARIES`) and `otool -L` / `ldd` on `libfyre-qt` and assert **ZERO** linkage against `Qt6Positioning`, `Qt6Sensors`, or DBus notification daemons unless the opt-in library target is explicitly linked.
 
