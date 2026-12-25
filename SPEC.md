@@ -543,7 +543,7 @@ Every Fyre client MUST expose the following six core abstractions (adapted to ho
 
 1. **`FyreEngineHost` (Layer 1 — `fyre-bridge`):**
    - Abstracts the underlying engine (`LocalVMLMockHost` in mode 0, `ProgrammaticMockHost` in mode 1, or real Crane).
-   - Required operations: `start()`, `shutdown()`, `setDelegate(...)`, `setSites(sites)`, `createTab(initialURL, profile, isScriptClosable)`, `closeTab(tabID, promptUnload)`, `navigate(tabID, url)`, `reload(tabID)`, `retry(tabID, isFromUser)`, `goHistory(tabID, delta)`, `returnToEntry(tabID, entryKey, url, left)`, `forgetEntry(tabID, entryKey)`, `requestResync(tabID)`, `dispatchInput(tabID, event)`, `respondDialog(requestID, response)`, `respondCall(callID, response)`, `respondFile(fileID, path)`, `retryFile(fileID)`, `setClientProfile(tabID, profile)`, `setDialectCapabilities(caps, probe)`, `registerDialectManifest(manifest)`, `setNetworkReachability(state)`, `setVisibility(tabID, visible)`, `setViewport(tabID, metrics)`, `setCSSEnv(tabID, env)`, `notifyLayoutUpdated(tabID)`, `notifyMemoryPressure(level)`, `flushStorage()`, `registerCapabilityID(id)`, `unregisterCapabilityID(id)`, `startDevTools(options)`, `stopDevTools()`, plus `geometrySnapshot(for: tabID)`.
+   - Required operations: `start()`, `shutdown()`, `setDelegate(...)`, `setSites(sites)`, `createTab(initialURL, profile, isScriptClosable)`, `closeTab(tabID, promptUnload)`, `navigate(tabID, url)`, `reload(tabID)`, `retry(tabID, isFromUser)`, `goHistory(tabID, delta)`, `returnToEntry(tabID, entryKey, url, left)`, `forgetEntry(tabID, entryKey)`, `requestResync(tabID)`, `dispatchInput(tabID, event)`, `respondDialog(requestID, response)`, `respondCall(callID, response)`, `respondFile(fileID, path)`, `retryFile(fileID)`, `setClientProfile(tabID, profile)`, `setDialectCapabilities(caps, probe)`, `registerDialectManifest(manifest)`, `setNetworkReachability(state)`, `setVisibility(tabID, visible)`, `setViewport(tabID, metrics)`, `setCSSEnv(tabID, env)`, `notifyLayoutUpdated(tabID)`, `notifyMemoryPressure(level)`, `flushStorage()`, `registerCapabilityID(id)`, `unregisterCapabilityID(id)`, `startDevTools(options)`, `stopDevTools()`, plus `geometrySnapshot(for: tabID)`, and two that need no tab and no running engine: `parse(markup, manifest)` reads the templates that come with the app (§5.2), and `address(text, relativeTo)` reads an address (§5.3), on any thread. There is one URL Standard, so every engine MUST give the same answer, and which engine gives it does not matter.
 2. **`FyreEngine` (Layer 2 — Lifecycle & Shared Services):**
    - Owns one `FyreEngineHost`, one `FyreElementRegistry`, one `FyreFontRegistry` (if GUI), one `FyreImageLoader`, one `FyreLifecycleTemplateStore`, one `FyreCapabilityRegistry`, one `FyreReachabilityMonitor`, and the table of active `FyreTabSession`s.
    - Publishes the boot-frozen `DialectManifest` (`elements`, `modifiers`, `native_functions`) and `DialectCapabilities` once at `start()`; synchronizes dynamically observable capability availability (`registerCapabilityID`/`unregisterCapabilityID`) at runtime (§3.5).
@@ -684,7 +684,7 @@ A client MUST send exactly these messages, and an engine MUST turn them into exa
 
 | The user | The client sends | The page hears |
 |---|---|---|
-| taps or clicks a button, or activates it with the keyboard or an assistive technology | `activate` | `click`. A submit button then sends its form, and a reset button resets it (§4.5) |
+| taps or clicks a button, or activates it with the keyboard or an assistive technology | `activate`, after the last edit of a text control (see below) | `click`. A submit button then sends its form, and a reset button resets it (§4.5) |
 | types into a text control | `edit_control`, `is_final = false` | `input` |
 | moves the cursor or selects text in a text control, without an edit | `custom_event` `selectionchange` with `selectionStart` and `selectionEnd` | `selectionchange`. The engine keeps the two positions as the selection of the control, without an answer |
 | composes a word with an input method (IME) | `ime`, and `edit_control` with `is_final = false` for each change of the text | `compositionstart`, `compositionupdate` for each change, and `compositionend`, which has no text after `cancel` |
@@ -699,6 +699,8 @@ A client MUST send exactly these messages, and an engine MUST turn them into exa
 | presses a key of a hardware keyboard, holds it, or lets it go | `key` | `keydown`, or `keyup` when it goes up |
 
 An engine dispatches `input` only if the value differs from the last one it heard, and `change` for every `edit_control` with `is_final`. There is no `close` event. A sheet that a navigation has opened (§9.2) sends no `dismiss`: closing it goes back in the history (§9.5).
+
+**A Press While the User Types:** In a browser, a click takes the focus from a text control. In many toolkits it does not. So before a client sends `activate`, an `edit_control` of another control, the `custom_event` of a tap or another gesture, or the `dismiss` of what the user has closed, and before it follows a link, it ends the last edit of a text control, if the text has changed since the last end: `edit_control` with the same text and `is_final = true`. It goes by the edit and not by the focus, because a toolkit can report the focus late, and something else than the keyboard can fill a control. It sends no `focus`, because the user is still in the control, and a word that an input method composes goes on. A key that a page listens for, a drop, scrolling, a pull to refresh and the way back end no edit, as in a browser.
 
 **`dismiss`:** Its `detail` is `{"attribute": string, "value": false, "returnValue"?: string}`. `attribute` is the one that the modifier names, such as `showSheet`, and `value` is what it should say now. A search field sends `{}`, because no attribute opens it. `returnValue` is there if a form with `method="dialog"` has closed it, and its submit button has a `value` (§4.5).
 
@@ -1012,7 +1014,7 @@ The engine checks the values, the page hears `submit` and `formdata`, and the en
 
 #### What a Client Does by Itself
 
-- **`maxlength`:** A text takes no more characters than that, also from the clipboard. It counts UTF-16 code units, as a script does. A word that the user composes with an input method is only cut when it is finished.
+- **`maxlength`:** A text takes no more characters than that, also from the clipboard. The client reads the number by the [rules for parsing non-negative integers](https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#rules-for-parsing-non-negative-integers): `10px` means 10, and with `-1` or without a number there is no limit. It counts UTF-16 code units, as a script does. A word that the user composes with an input method is only cut when it is finished.
 - **`readonly`** on a text or a date: the user can read, select and copy the value, but not change it.
 - **`type`** chooses the on-screen keyboard. With `email` or `url`, the client also switches off capital letters and autocorrection, as browsers do. **`autocomplete`** of the control, or else of its form, says what the system can offer, such as a name or a saved password, and with `off` it offers nothing. A modifier for the same thing wins, such as `keyboardType` or `textContentType` in SwiftUI.
 
@@ -1160,7 +1162,7 @@ typedef bool (*crane_supports_probe_fn)(void *ctx, crane_bytes_t modifier_statem
 **Normative Probe Contract (1:1 `@supports` Truth Rule):**
 1. **Lock-Free & Pure:** The callback MAY be invoked from any Crane engine thread during VSS stylesheet evaluation. It MUST NOT acquire UI-thread locks, MUST NOT call back into `crane_mock_host_*`, MUST NOT mutate DOM/view state, MUST NOT unwind across FFI (§4.3), and MUST NOT emit user-facing warnings for intentionally probed unsupported modifiers.
 2. **Exact Visual/Behavioral Truth Semantics (Zero Ghost/Dead Modifiers):** Return `true` **if and only if**:
-   - The client's `ModifierParser` recognizes the modifier name AND validates that exact signature/arity/argument types on the current platform & OS version, **AND**
+   - The client's `ModifierParser` recognizes the modifier name AND validates that exact signature/arity/argument types on the current platform & OS version (for a custom modifier, only the name: §7.2), **AND**
    - The native toolkit renderer genuinely consumes and visually/behaviorally applies the modifier's effect (zero unimplemented stubs, zero no-op fallback returns, and zero silent parser↔renderer key drift such as a C++ `ModifierParser` producing a property key never read by QML `FyreNodeRenderer`).
    - Any modifier that is unimplemented, dead, or silently dropped by the renderer MUST NOT appear in `DialectManifest.modifiers` (§3.4) and MUST return `false` from `crane_supports_probe_fn`.
 3. **Engine Memoization:** Crane / `crane-mock` memoizes probe results per `(capabilities_version, normalized_query)` against the boot-time immutable `DialectManifest` / `DialectCapabilities` (§3.5). (In test harnesses that replace the mock manifest, incrementing `capabilities_version` clears the memoization cache.)
@@ -1173,17 +1175,18 @@ A core promise of Fyre is that applications can extend any native client with pr
 
 ### 7.1 Custom Views & Elements
 
-Every client MUST allow host applications to register custom native UI views on `FyreElementRegistry` (and forward convenience wrappers on `FyreEngine`):
+Every client MUST allow host applications to register custom native UI views on `FyreElementRegistry`:
 
-1. **Exact PascalCase Registration & Boot Manifest Inclusion:** Registering a custom view accepts the exact case-sensitive `tagName`, an optional `ElementDescriptor` (carrying `observedAttributes`, `formRole`, `controlStateSchema`, `defaultAriaRole`, `templateSlots`, `contextSpecificModifiers`, `jsProperties`, `jsMethods`, `dispatchedEvents`), and a native builder/renderer closure. Registration MUST occur before `FyreEngine.start()` (§3.5), MUST reject reserved lowercase envelope tags (§3.2), and MUST be included in the boot-time `DialectManifest` published to the engine host.
+1. **Exact PascalCase Registration & Boot Manifest Inclusion:** Registering a custom view accepts the exact case-sensitive `tagName`, an optional `ElementDescriptor` (carrying `observedAttributes`, `formRole`, `controlStateSchema`, `defaultAriaRole`, `templateSlots`, `jsProperties`, `jsMethods`, `dispatchedEvents`), and a native builder/renderer closure. Registration MUST occur before `FyreEngine.start()` (§3.5), MUST reject reserved lowercase envelope tags (§3.2), and MUST be included in the boot-time `DialectManifest` published to the engine host.
 2. **Fault Isolation (`FYRE-VIEW-001`):** Throwing/panicking view builders MUST be caught at the node boundary and isolated (`FYRE-VIEW-001`).
 3. **Pre-Boot Override:** Re-registering an existing tag name before `start()` replaces the active builder (latest wins), allowing applications to override built-in views cleanly before the dialect manifest is frozen at boot.
+4. **Read Only:** A custom view reads its element, and the client MUST NOT offer it a way to change one. What the user does goes to the page as an event or as an edit of a control (§7.4), and the page decides what is different then.
 
 #### Verified Cross-Language Reference Signatures
 
 | Client | Language | Custom View Registration API |
 |---|---|---|
-| **`fyre-swiftui`** | Swift 6 | `registry.registerView("BadgeCard") { node, ctx in ... }` · `registry.registerThrowingView("Chart", descriptor: ...) { node, ctx in ... }` |
+| **`fyre-swiftui`** | Swift 6 | `registry.registerView("BadgeCard", descriptor: ...) { node in ... }` (the closure can throw) |
 | **`fyre-jetpack`** | Kotlin | `registry.registerElement("BadgeCard", descriptor, renderer)` · `registry.registerDescriptor(desc)` · `registry.registerThrowingPrep("Chart") { ... }` |
 | **`fyre-qt`** | C++20 / QML | `registry.registerView("BadgeCard", descriptor, builder)` |
 | **`fyre-ratatui`** | Rust | `engine.register_widget("BadgeCard", descriptor, builder)` · `engine.register_throwing_widget("Chart", descriptor, builder)` |
@@ -1193,15 +1196,17 @@ Every client MUST allow host applications to register custom native UI views on 
 
 Every client MUST allow applications to register custom native modifiers usable in both inline `style="..."` and external/inline VSS stylesheets:
 
-1. **LIFO Override & Fallback:** Multiple handlers registered for the same modifier name MUST evaluate in **LIFO order** (most recently registered handler first). If an override handler rejects a call's arguments (parse/type mismatch), evaluation SHOULD fall back to the next handler in the stack before emitting `FYRE-MOD-002`.
-2. **Context Targeting:** Toolkits with context-specific modifier rules (§6.3) MUST expose context-typed registration (`registerViewModifier`, `registerTextModifier`, `registerImageModifier`, `registerShapeModifier` in SwiftUI; `register_context_modifier(name, allowed_tags, handler)` in Ratatui; `allowedTags` parameter in Bubble Tea) so VSS §11 partitioning and `FYRE-MOD-003` enforcement work identically for custom and built-in modifiers.
-3. **Cache Invalidation & Boot `@supports` Visibility:** Registering custom modifiers MUST occur before `FyreEngine.start()` (§3.5) and MUST increment `modifierGeneration` (invalidating any pre-warmed LRU entries) so the boot-time `DialectManifest` / `DialectCapabilities` and `crane_supports_probe_fn` immediately report `@supports (myCustomModifier(...))` as `true`.
+1. **Name, Function & Arguments:** An application registers a modifier under a name, together with a function that gets the arguments of a call and returns a modifier of the native toolkit. The function reads an argument by its label or its position, as a value of the toolkit or as a choice of the application, such as `.calm` or `.loud`. It never sees the syntax of the style, and it gets the value of an `attr(...)`, not its name.
+2. **Wrong Arguments:** An argument that is missing, that cannot be read, or that the function has not asked for MUST be reported like one of a built-in modifier: with `FYRE-MOD-002`, the name of the modifier, and the label or the position of the argument. The element then appears without this modifier. The function MUST get the name of an event only after the check in §4.2 ("Events From Styles").
+3. **LIFO Override & Fallback:** Multiple handlers registered for the same modifier name MUST evaluate in **LIFO order** (most recently registered handler first). If an override handler rejects a call's arguments (parse/type mismatch), evaluation SHOULD fall back to the next handler in the stack before emitting `FYRE-MOD-002`.
+4. **Context Targeting:** Toolkits with context-specific modifier rules (§6.3) MUST expose context-typed registration (`registerViewModifier`, `registerTextModifier`, `registerImageModifier`, `registerShapeModifier` in SwiftUI; `register_context_modifier(name, allowed_tags, handler)` in Ratatui; `allowedTags` parameter in Bubble Tea) so VSS §11 partitioning and `FYRE-MOD-003` enforcement work identically for custom and built-in modifiers.
+5. **Cache Invalidation & Boot `@supports` Visibility:** Registering custom modifiers MUST occur before `FyreEngine.start()` (§3.5) and MUST increment `modifierGeneration` (invalidating any pre-warmed LRU entries) so the boot-time `DialectManifest` / `DialectCapabilities` and `crane_supports_probe_fn` immediately report `@supports (myCustomModifier(...))` as `true`. For a custom modifier, only its name counts there, whatever the arguments are: the function of the application belongs to the UI thread, and the probe MUST NOT wait for it (§6.4).
 
 #### Verified Cross-Language Reference Signatures
 
 | Client | Language | Custom Modifier Registration API |
 |---|---|---|
-| **`fyre-swiftui`** | Swift 6 | `registry.registerViewModifier(MyMod.self)` · `registerTextModifier(...)` · `registerImageModifier(...)` · `registerShapeModifier(...)` |
+| **`fyre-swiftui`** | Swift 6 | `registry.registerViewModifier("card") { arguments in ... }` · `registerTextModifier(...)` · `registerImageModifier(...)` · `registerShapeModifier(...)` |
 | **`fyre-jetpack`** | Kotlin | `registry.registerModifier("glowBorder") { call, node, chain -> ... }` |
 | **`fyre-qt`** | C++20 | `registry.registerModifier("acrylicBlur", handler)` |
 | **`fyre-ratatui`** | Rust | `engine.register_modifier("neonFrame", handler)` · `styleRegistry.register_context_modifier("sparkColor", &["Sparkline"], handler)` |
@@ -1214,7 +1219,7 @@ Clients and servers compose styling through four standard VSS layers (no proprie
 1. **External Dialect Stylesheets:** `<link rel="stylesheet" type="text/<dialect>+vss" href="/styles/app.vss"/>` fetched and PWA-cached by Crane.
 2. **Shared Dialect-Agnostic Token Sheets:** `<link rel="stylesheet" type="text/vss" href="/styles/tokens.vss"/>` or `@import url("/styles/tokens.vss") layer(tokens);` defining `--*` custom properties, `@media` breakpoints, and `@font-face` rules shared across all 5 clients verbatim.
 3. **Inline `<style>` Blocks:** `<style type="text/<dialect>+vss">...</style>` or `<style type="text/vss">...</style>` inside `<head>`.
-4. **Host Stylesheet Registration & Runtime Token Overlays:** Against `LocalVMLMockHost` (or embedder host overrides), applications MAY register bundled/virtual stylesheets via `host.registerStylesheet(path, contentType, body, offlineCached)` and drive runtime theme overlays by updating `--*` tokens via `setClientProfile` (triggering `@media (prefers-color-scheme: ...)` / `@media (theme: ...)`) or emitting incremental `SetAttribute` / `SetResolvedStyles` commits.
+4. **Host Stylesheet Registration & Runtime Token Overlays:** Against `LocalVMLMockHost` (or embedder host overrides), applications MAY register bundled/virtual stylesheets with the host's `registerStylesheet` (in Swift `host.registerStylesheet("/styles/app.vss", vss: "...")`) and drive runtime theme overlays by updating `--*` tokens via `setClientProfile` (triggering `@media (prefers-color-scheme: ...)` / `@media (theme: ...)`) or emitting incremental `SetAttribute` / `SetResolvedStyles` commits.
 
 ### 7.4 Strict Unidirectional Data Flow, `attr()`, `CustomEvent` & `NativeFunction`
 
@@ -1501,7 +1506,7 @@ Per [VML §5.4](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#54-fo
    - The cache folder MUST belong to one app. Where the platform does not separate apps, its path MUST contain an identifier of the app, such as the bundle identifier.
    - **Asynchronous Off-UI-Thread I/O:** Tier-2 disk reads and writes MUST execute asynchronously off the UI/render thread (§4.3) so writing updated `<head>` caches never causes 60/120 fps frame hitches.
    - **Non-Destructive Merge Rule:** A page whose `<head>` omits lifecycle templates MUST NOT wipe previously cached Tier-2 templates for that origin. A page with `template="none"` on a direct child of its `<head>` (`clears_saved_templates`) removes them all, in memory and on disk. Templates of the same page are saved after that. An engine also sets `clears_saved_templates` for a page that comes with the header `Clear-Site-Data: "storage"` or `"*"`. Corrupt, oversized, or wrong-schema cache files MUST be discarded silently with `FYRE-LIFECYCLE-001` (never crashing cold start).
-3. **Tier 3 (`bundled`):** App-bundled VML file registered via `registerBundledVML(...)` / `Bundle.main` / Android `assets`, guaranteeing branded offline UX on a fresh install with zero connectivity.
+3. **Tier 3 (`bundled`):** VML that comes with the app, which hands it to its `FyreEngine` at the start. It guarantees branded offline UX on a fresh install with zero connectivity.
 4. **Tier 4 (`builtIn`):** Minimal native toolkit fallback UI used **ONLY** when Tiers 1–3 do not supply `kind`.
 
 **When `error` Is Shown:** Only when a navigation has failed, or when the first one of a tab has led out of the app or to a file (§9.1, §9.6). A page with an error status is shown itself, and the lifecycle templates in its `<head>` count like those of every other page.
