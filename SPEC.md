@@ -937,7 +937,7 @@ A client sends the same with and without a form (§4.2). When `submit` comes fro
 
 When the values of a form are checked before it is sent, or when a script calls `reportValidity()`, the engine sends `CRANE_EVENT_INVALID_CONTROLS`. It has every wrong control whose `invalid` event the page has not cancelled. If there is none, the engine sends nothing. The event comes after the commits with all that the page has changed until then, so that a page can first open what is closed.
 
-1. The client takes the first control that it can show. It scrolls to it, also if it has to build the row of a long list first. It gives it the focus if it can have one, and reports that with `focus`. It shows the message at the control, or in an alert where the platform has no better place. A screen reader goes to the control, too, and reads the message.
+1. The client takes the first control that it can show. It scrolls to it, also if it has to build the row of a long list first. It gives it the focus if it can have one, and reports that with `focus`. It shows the message at the control, or in an alert where the platform has no better place. The focus that such an alert takes from the control and gives back is not reported. A screen reader goes to the control, too, and reads the message.
 2. The message stays until the user changes the value or leaves the control, until the element goes, or until the next event of this kind in the tab. The engine sends one with `count = 0` as soon as one of the controls in the last event is no longer wrong without an edit by the user, for example after `reset()`.
 3. A client cannot show a control if it, or an element around it, has `hidden`, if it is in a sheet, a section, a tab or another view that is not open, or if a sheet or a cover is on top of it. It MUST NOT open or close anything by itself, because only the page decides that. For each of these controls it emits `FYRE-FORM-001`.
 
@@ -1002,7 +1002,7 @@ The engine checks the values, the page hears `submit` and `formdata`, and the en
 
 - **`maxlength`:** A text takes no more characters than that, also from the clipboard. It counts UTF-16 code units, as a script does. A word that the user composes with an input method is only cut when it is finished.
 - **`readonly`** on a text or a date: the user can read, select and copy the value, but not change it.
-- **`type`** chooses the on-screen keyboard. **`autocomplete`** of the control, or else of its form, says what the system can offer, such as a name or a saved password, and with `off` it offers nothing. A modifier for the same thing wins, such as `keyboardType` or `textContentType` in SwiftUI.
+- **`type`** chooses the on-screen keyboard. With `email` or `url`, the client also switches off capital letters and autocorrection, as browsers do. **`autocomplete`** of the control, or else of its form, says what the system can offer, such as a name or a saved password, and with `off` it offers nothing. A modifier for the same thing wins, such as `keyboardType` or `textContentType` in SwiftUI.
 
 ---
 
@@ -1712,10 +1712,10 @@ Every client MUST parse and bridge all **14 standard WAI-ARIA attributes** (`rol
 - `aria-disabled="true"` disables the element and everything inside it, exactly as `disabled` does.
 - `aria-expanded` is the native state. A toolkit without one adds a translated word to the value, but never replaces the value of a control.
 - `aria-valuenow` with a minimum and a maximum is a percentage in the number format of the user, unless `aria-valuetext` is there.
-- Every word that a client adds is in the language of the user.
+- Every word that a client adds is in the language of the user, which is that of the app, also on a page with another `lang`.
 
 #### 2. Programmatic & Native Focus Synchronization
-- Incoming `RenderOp.SetFocus(nodeID?)` (`tag = 7`) MUST move native keyboard/accessibility focus to `nodeID` (or blur if `null`).
+- Incoming `RenderOp.SetFocus(nodeID?)` (`tag = 7`) MUST move native keyboard/accessibility focus to `nodeID` (or blur if `null`). It counts each time, also for the element that the page has focused last, because the user can have moved on since.
 - Native user focus transitions (Tab, Shift-Tab, D-pad, tap on text input) MUST emit `InputEvent.Focus(nodeID?)` (`tag = 4`).
 - Clients MUST guard synchronous focus hand-off between two inputs so an outgoing blur never overwrites an incoming focus target or causes infinite ping-pong loops.
 - `SetFocus` also moves the cursor of a screen reader to the element. The other way round, the client sends nothing when the user moves that cursor, except the `change` event of a modifier that asks for it, such as `accessibilityFocused` in SwiftUI. In a browser that is no focus either, and a text field would lose the keyboard.
