@@ -411,7 +411,7 @@ ElementDefinitionSpec :=
   str                       tag_name                   // Exact PascalCase tag name
   str_list                  observed_attributes        // Observed attribute names
   u8                        form_role                  // What it is in a form: 0=none, 1=form, 2=control, 3=button (§4.5)
-  u8                        control_state_schema       // 0=none..7=color (ControlStateSchema)
+  u8                        control_state_schema       // 0=none..7=color, 8=files (ControlStateSchema)
   str_list                  value_attributes           // Attributes that hold the value (see below); empty for schema 0
   str_list                  presence_attributes        // Those of them that only have to be there to mean true (see below)
   opt_str                   default_value              // The value without any of them, as the first one would write it, or "now" (see below)
@@ -460,6 +460,8 @@ StateAttribute :=
 **Arguments That Take a Name:** Some modifiers read an attribute by themselves and send an event when the user changes it, such as `isPresented` of `sheet`. They need the name of the attribute, not its value. The client lists these arguments in `attribute_references`: the name of the modifier, a dot, and the label of the argument, or its index if it has none (`sheet.isPresented`, `searchable.text`, `digitalCrownRotation.0`). There the engine leaves `attr(…)` as it is written, also with a type and a fallback. A `var()` inside it is still replaced. Only the arguments of the modifier itself count, not those of a call inside them. Everywhere else it puts in the value (VSS §8.3).
 
 **Modifiers That Need a Prepared Element:** Some toolkits can only apply a modifier smoothly if the element was prepared for it from the start, for example to scale it while the pointer is over it. The client lists these modifiers in `prepared_modifiers`, in an order that stays the same. For each element, the engine then says which of them a rule can apply without a change of the page: now, in another state such as `:hover`, or when a media query or `@supports` answers differently. A rule that needs another class, attribute or element does not count. If one of these changes, the engine says so with `set_prepared_modifiers` (§4.2).
+
+**Elements That Choose Files:** A control with the schema `files` is a file field by itself, as `<input type="file">` in HTML and `<PhotosPicker>` in SwiftUI. Its files are in no `ControlState`, so that one is always `none`. The client sends them with `change` in its `detail` (§8.2).
 
 **Modifiers That Choose Files:** `file_modifiers` names the modifiers that open a dialog in which the user chooses files for the element: `fileImporter` and `photosPicker` in SwiftUI. An element that has one of them in its `style` attribute, a `name`, and no value of its own is a file field in its form (§4.5). A submit button has one: its `value`. A stylesheet cannot make a file field out of an element, because it must not change what a page sends.
 
@@ -941,6 +943,8 @@ When the values of a form are checked before it is sent, or when a script calls 
 2. The message stays until the user changes the value or leaves the control, until the element goes, or until the next event of this kind in the tab. The engine sends one with `count = 0` as soon as one of the controls in the last event is no longer wrong without an edit by the user, for example after `reset()`.
 3. A client cannot show a control if it, or an element around it, has `hidden`, if it is in a sheet, a section, a tab or another view that is not open, or if a sheet or a cover is on top of it. It MUST NOT open or close anything by itself, because only the page decides that. For each of these controls it emits `FYRE-FORM-001`.
 
+**The length of a text** (`minlength` and `maxlength`) only counts once the user has typed it, as in HTML. If the page then writes the same text into the attribute, as live pages do after each letter, it is still the user's. It is not any more as soon as the page writes another text, a script sets the property `value`, or the form is reset.
+
 **The texts** come from the client, because it speaks the language of the user, and scripts read them with `validationMessage`. The client MUST give all of them in `validation_messages`. The engine puts the values in the place of the names in braces, and writes numbers for the `locale` of the window. Each text has to fit every number, because there are no plural forms. If a control has several mistakes, the first one in this table counts. A text from `setCustomValidity()` comes before all of them.
 
 | Key | The mistake | Names |
@@ -992,7 +996,7 @@ The engine checks the values, the page hears `submit` and `formdata`, and the en
 #### Files
 
 - The user chooses files with one of `file_modifiers` (§3.4), such as `fileImporter` or `photosPicker`. The client sends the event of the modifier as always, with the files in `detail` (§8.2), and nothing more. If the element is a file field with a form, the engine makes these files its value, also when there are none any more, because the user has taken all photos away. An event with `success = false`, or only with texts, changes nothing. Files that the user drops or pastes on the same element count, too.
-- The page first hears `input` and `change` from the element, and then the event of the modifier. The event of `photosPicker` is a `change` itself, so the page hears only this one.
+- The page first hears `input` and `change` from the element, and then the event of the modifier. The event of `photosPicker` and of an element for files is a `change` itself, so the page hears `input` and then this one.
 - A script finds the files in the property `files` of the element, and can set it, as on a file field in HTML. `reset()` takes the files away.
 - While the engine sends the form, it reads the files with `fyre.files` `read` (§8.2). If one of them is no longer there, it sends nothing but `CRANE_EVENT_NAVIGATION_FAILURE`. Because the server has got nothing then, `retry(tabID, true)` reads them again without a question, and `retry(tabID, false)` does nothing. If the tab goes to another page meanwhile, the reading ends with `CRANE_EVENT_REQUEST_CANCELLED`.
 - A `type` of a file with anything but printable ASCII characters counts as none, so that nobody can add a header to the data with it.
