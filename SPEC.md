@@ -250,7 +250,7 @@ This section specifies the exact, normative protocol by which a Fyre native clie
 
 ### 3.1 Process, Browser & Dialect Boot Sequence
 
-A Fyre client MUST register its `DialectManifest` **after** creating the Crane `Browser` / host instance and **before** navigating any tab to a VML document, so that every native view tag is already bound in the dialect's `CustomElementRegistry` before `CRANE_EVENT_DOCUMENT_START` fires and before any `<script>` executes.
+A Fyre client MUST register its `DialectManifest` **after** creating the Crane `Browser` / host instance and **before** navigating any tab to a VML document, so that every native view tag is already bound in the dialect's `CustomElementRegistry` before the engine reads the page and before any `<script>` executes.
 
 ```mermaid
 sequenceDiagram
@@ -267,23 +267,21 @@ sequenceDiagram
     App->>Host: 5. registerDialectManifest(manifest) + setDialectCapabilities(caps, probe_fn)
     App->>Host: 6. setSites(sites) + setClientProfile(0, profile)
     App->>Host: 7. crane_tab_create(browser, initial_url)
-    Host-->>App: 8. CRANE_EVENT_NAVIGATION_STARTED
-    Host->>Host: 9. Fetch response (Accept text/dialect+vml)
-    Host->>Host: 10. Classify Content-Type to VML Document Class (Section 3.2)
-    Host-->>App: 11. CRANE_EVENT_NAVIGATION_COMMITTED
-    Host->>JS: 12. Bind dialect-scoped CustomElementRegistry from DialectManifest
-    Host-->>App: 13. CRANE_EVENT_DOCUMENT_START (realm ready, zero page script run)
-    Host->>Parser: 14. Case-preserving XML/VML parse and construct VMLElement instances
-    Parser->>JS: 15. Execute scripts and evaluate VSS cascade (@supports probe)
-    Host-->>App: 16. CRANE_EVENT_RENDER_COMMIT (ResetDocument + styleTable)
-    App->>Host: 17. Native layout pass -> crane_geometry_update_node + notifyLayoutUpdated
+    Host->>Host: 8. Fetch response (Accept text/dialect+vml)
+    Host->>Host: 9. Classify Content-Type to VML Document Class (Section 3.2)
+    Host->>JS: 10. Bind dialect-scoped CustomElementRegistry from DialectManifest
+    Host->>Parser: 11. Case-preserving XML/VML parse and construct VMLElement instances
+    Parser->>JS: 12. Execute scripts and evaluate VSS cascade (@supports probe)
+    Host-->>App: 13. CRANE_EVENT_RENDER_COMMIT (ResetDocument + styleTable)
+    Host-->>App: 14. CRANE_EVENT_NAVIGATION (address, title, place in the history)
+    App->>Host: 15. Native layout pass -> crane_geometry_update_node + notifyLayoutUpdated
 ```
 
 **Ordered Boot Invariants:**
 1. **Step 1–2 (Process & Browser Initialization):** In real Crane (`include/crane.h`), the host process calls `crane_process_init` once on startup before creating any Browser threads, then creates an isolated Browser via `crane_browser_create` (providing `on_event`, `profile_dir`, `answers_dialogs`, `focus_mode`, `color_scheme`). Against `crane-mock`, the bridge calls `crane_mock_host_create` followed by `crane_mock_host_start`.
 2. **Step 3–5 (Dialect Manifest & Capability Publication):** Before opening or navigating tabs, `FyreEngine` MUST serialize its complete `DialectManifest` (containing every built-in and app-registered view `ElementDefinitionSpec`, supported modifier names, native function names, and registered capability IDs) and register it via `crane_mock_host_register_dialect_manifest` (real Crane equivalent: `crane_browser_register_dialect_manifest`). It MUST also publish `DialectCapabilities` and its lock-free `crane_supports_probe_fn` callback via `setDialectCapabilities`.
 3. **Step 6 (Sites & Environment):** Before navigation, the client MUST give the engine the list of the app's own sites (§9.1) and the default `ClientProfile`.
-4. **Step 7–17 (Tab Creation, Commit & Geometry):** Once the tab navigates, Crane uses the registered `DialectManifest` to construct custom elements during parsing, emits the initial `RenderCommit`, and receives measured frames back via `GeometrySnapshot`.
+4. **Step 7–15 (Tab Creation, Commit & Geometry):** Once the tab navigates, Crane uses the registered `DialectManifest` to construct custom elements during parsing, emits the initial `RenderCommit`, and receives measured frames back via `GeometrySnapshot`. The client gets no event for steps 8 to 12. If no page comes, it gets `CRANE_EVENT_NAVIGATION_FAILURE` in place of steps 13 and 14.
 
 ### 3.2 Content-Type Classification & Case-Preserving XML/VML Parsing in Crane
 
@@ -334,8 +332,8 @@ To unify native UI elements with Crane's real Custom Element & `ElementInternals
    - For documents in the VML namespace (`https://fyre.dev/vml`), `lookUpCustomElementDefinition` matches definitions registered in the document's dialect-scoped registry using exact byte-wise `local_name` equality.
    - Dialect element names MUST be non-empty, MUST NOT start with an ASCII digit (`0`–`9`), MUST NOT contain ASCII control characters or whitespace (`<= 0x20` or `0x7F`), and MUST NOT match any of the **9** exact lowercase `RESERVED_ENVELOPE_TAGS` (case-sensitive `std.mem.eql` only). Hyphens are permitted (`my-widget`) but NOT required (`VStack`, `Button`, `H1Card`).
    - Standard `text/html` documents continue to enforce strict HTML §4.13.3 (`isValidCustomElementName` + `http://www.w3.org/1999/xhtml`) with zero behavioral change.
-2. **Pre-Registration Before `DOCUMENT_START`:**
-   - Every `ElementDefinitionSpec` in the active `DialectManifest` is pre-registered as a native-backed Custom Element definition (`VMLElement`) on the dialect-scoped `CustomElementRegistry` before `CRANE_EVENT_DOCUMENT_START` fires and before the XML/VML parser constructs the root node.
+2. **Pre-Registration Before the Page Is Read:**
+   - Every `ElementDefinitionSpec` in the active `DialectManifest` is pre-registered as a native-backed Custom Element definition (`VMLElement`) on the dialect-scoped `CustomElementRegistry` before the XML/VML parser constructs the root node.
    - `document.createElement(tagName)` on a VML document MUST preserve exact case (unlike HTML documents which ASCII-lowercase the argument) and consult the dialect-scoped `CustomElementRegistry`.
    - **No VML element is an HTML element.** `VMLElement` is a subclass of `Element`. An element that the manifest calls a form (§3.4) is a `VMLFormElement`, a subclass of `VMLElement`. A VML document has no `HTMLFormElement`, not even as a name. A `VMLElement` has what a page needs from every element, as the HTML Standard describes it: `click()`, `focus()`, `blur()`, `dataset`, `hidden`, `title`, `lang`, `dir`, `tabIndex`, `autofocus`, `nonce`, `innerText`, `attachInternals()`, and event handlers such as `onclick`.
 3. **Direct Mapping from `ElementDefinitionSpec` to Crane Internals:**
