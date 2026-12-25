@@ -686,25 +686,33 @@ A client MUST send exactly these messages, and an engine MUST turn them into exa
 
 | The user | The client sends | The page hears |
 |---|---|---|
-| taps or clicks a button, or activates it with the keyboard or an assistive technology | `activate`, after the last edit of a text control (see below) | `click`. A submit button then sends its form, and a reset button resets it (§4.5) |
+| taps or clicks a button or a `<Menu>` with `primaryAction`, or activates it with the keyboard or an assistive technology | `activate`, after the last edit of a text control (see below) | `click`. A submit button then sends its form, and a reset button resets it (§4.5) |
 | types into a text control | `edit_control`, `is_final = false` | `input` |
 | moves the cursor or selects text in a text control, without an edit | `custom_event` `selectionchange` with `selectionStart` and `selectionEnd` | `selectionchange`. The engine keeps the two positions as the selection of the control, without an answer |
 | composes a word with an input method (IME) | `ime`, and `edit_control` with `is_final = false` for each change of the text | `compositionstart`, `compositionupdate` for each change, and `compositionend`, which has no text after `cancel` |
 | leaves a text control after changing its text | `edit_control` with the same text, `is_final = true`, then `focus` | `change`, then `blur` |
 | presses Return in a `<TextField>` or `<SecureField>` | `edit_control` with the same text, `is_final = true`, if the text has changed since the last one, then `custom_event` `submit` | `change`, then `submit`. Without a `key` before it, also `keydown` and `keyup` (see "Return" below). In a form, the engine decides what follows (§4.5) |
-| moves a slider | `edit_control`, `is_final = false`, while the thumb moves, and `is_final = true` when it is let go | `input`, and `change` at the end |
-| switches a toggle, steps a stepper, or picks a row, a tab, a date or a color | `edit_control`, `is_final = true`. Several rows are in the order of the list, and several days in that of the calendar | `input`, then `change` |
+| moves a slider, or holds a button of a stepper | `edit_control`, `is_final = false`, while the thumb moves or for each step, and `is_final = true` when it is let go. Where a platform does not say when a stepper is let go, each step is final | `input`, and `change` at the end |
+| switches a toggle, or picks a row, a tab, a date or a color | `edit_control`, `is_final = true`. Several rows are in the order of the list, and several days in that of the calendar | `input`, then `change` |
 | chooses files in a dialog of `file_modifiers`, or with an element for files (§3.4) | `custom_event` with the name in the modifier, or `change` for `photosPicker` and for the element, and the files in `detail` (§8.2) | This event. In a form, `input` comes before it, and `change`, too, if it is not a `change` itself (§4.5) |
 | opens or closes a `<DisclosureGroup>` | `edit_control`, `is_final = true` | `input`, then `change` |
 | closes a sheet, cover, popover, inspector, alert, confirmation dialog, file dialog, search field or any other view that a modifier has opened | `custom_event` `dismiss` on the element with the modifier | `dismiss` |
 | pulls to refresh | `custom_event` `refresh` on the element with the modifier | `refresh` |
+| closes a dialog for files without choosing | `custom_event` with the name of `onCancellation:`, if the modifier has one, besides `dismiss` | These events |
+| does the primary action on rows of a list with `contextMenu(menu:, primaryAction:)` | `custom_event` with the name of `primaryAction:` and `{"selection": string[]}` | This event |
+| cuts from a view with `cuttable(action:)` | `custom_event` with the name of `action:` | This event |
+| presses a view with `onPressingChanged:`, or lets it go | `custom_event` with its name and `{"isPressing": bool}`, `is_from_user = false` | This event |
+| turns the digital crown on a view with `onChange:` or `onIdle:` | `custom_event` with `onChange:` and `{"offset": number, "velocity": number}`, and with `onIdle:` and `{}` when the crown stops | These events |
+| opens or closes swipe actions with `onPresentationChanged:` | `custom_event` with its name and `{"isPresented": bool}`, `is_from_user = false` | This event |
 | presses a key of a hardware keyboard, holds it, or lets it go | `key` | `keydown`, or `keyup` when it goes up |
 
 An engine dispatches `input` only if the value differs from the last one it heard, and `change` for every `edit_control` with `is_final`. There is no `close` event. A sheet that a navigation has opened (§9.2) sends no `dismiss`: closing it goes back in the history (§9.5).
 
-**A Press While the User Types:** In a browser, a click takes the focus from a text control. In many toolkits it does not. So before a client sends `activate`, an `edit_control` of another control, the `custom_event` of a tap or another gesture, or the `dismiss` of what the user has closed, and before it follows a link, it ends the last edit of a text control, if the text has changed since the last end: `edit_control` with the same text and `is_final = true`. It goes by the edit and not by the focus, because a toolkit can report the focus late, and something else than the keyboard can fill a control. It sends no `focus`, because the user is still in the control, and a word that an input method composes goes on. A key that a page listens for, a drop, scrolling, a pull to refresh and the way back end no edit, as in a browser.
+**A Press While the User Types:** In a browser, a click takes the focus from a text control. In many toolkits it does not. So before a client sends `activate`, an `edit_control` of another control, the `custom_event` of a tap or another gesture, or the `dismiss` of what the user has closed, and before it follows a link, it ends the last edit of a text control, if the text has changed since the last end: `edit_control` with the same text and `is_final = true`. It goes by the edit and not by the focus, because a toolkit can report the focus late, and something else than the keyboard can fill a control. It sends no `focus`, because the user is still in the control, and a word that an input method composes goes on. A key that a page listens for, a drop, scrolling, a pull to refresh and the way back end no edit, as in a browser. Neither do `onPressingChanged:`, the digital crown and `cuttable(action:)`.
 
-**`dismiss`:** Its `detail` is `{"attribute": string, "value": false, "returnValue"?: string}`. `attribute` is the one that the modifier names, such as `showSheet`, and `value` is what it should say now. A search field sends `{}`, because no attribute opens it. `returnValue` is there if a form with `method="dialog"` has closed it, and its submit button has a `value` (§4.5).
+**`dismiss`:** Its `detail` is `{"attribute": string, "value": false, "returnValue"?: string}`. `attribute` is the one that the modifier names, such as `showSheet`, and `value` is what it should say now. A search field without `isPresented` sends `{}`, because no attribute opens it. `returnValue` is there if a form with `method="dialog"` has closed it, and its submit button has a `value` (§4.5).
+
+**`onDismiss:`:** A sheet or a cover with `onDismiss:` sends a `custom_event` with that name and `{}` once, when it has closed, whether the user or the page has closed it. It comes after `dismiss`, and `is_from_user` is false.
 
 **Keys:** A client sends `key` before the control with the focus uses the key, and the page cannot stop it. It MUST NOT send a key that goes into a `<SecureField>` or into a control outside the page. It sends that a key goes up only if it has sent that it went down. An on-screen keyboard sends no `key`. Return has a rule of its own.
 
@@ -712,7 +720,7 @@ An engine dispatches `input` only if the value differs from the last one it hear
 
 **Composed Words:** `ime` has an empty text with `start`, the whole unfinished word with `update`, the finished word with `end`, and an empty text with `cancel`. Each comes before the `edit_control` that contains the change. If the user leaves the control in the middle of a word, the client sends `end` with the word as the user sees it, and then an `edit_control` with `is_final = true` that contains it. If another page covers this one in the middle of a word, the client sends nothing more, because the page already has the word. The engine ends the word itself: the page hears `compositionend` with the last word before the other page is shown. A field with a `format` holds a value and not a text, so it sends no `edit_control` for an unfinished word. A `<SecureField>` sends none of all this.
 
-`activate`, `edit_control`, `key`, and a `custom_event` with `is_from_user` give the page a user activation, as a click does in a browser. Nothing else does. An event that reports hovering, a drag over an element, scrolling or a change of focus has `is_from_user = false`. So a modifier that sends an event by itself, such as `onAppear` or `task`, cannot open a file picker or the browser.
+`activate`, `edit_control`, `key`, and a `custom_event` with `is_from_user` give the page a user activation, as a click does in a browser. Nothing else does. An event that reports hovering, a drag over an element, scrolling, a press that can turn into scrolling, or a change of focus has `is_from_user = false`. So a modifier that sends an event by itself, such as `onAppear` or `task`, cannot open a file picker or the browser.
 
 **Events From Styles:** Anyone who can write a style must not be able to press a button with it. An event of an element also reaches the document and the window, so a style must not be able to tell the page that the user has left it, either. A modifier that takes the name of an event MUST refuse the names that a client or an engine uses itself, with `FYRE-MOD-002`:
 
@@ -1055,25 +1063,26 @@ Native UI toolkits frequently assert, trap, or exhibit undefined layout behavior
    | Used for | Allowed |
    |---|---|
    | A page (`<NavigationLink>`, a deep link, a restored session) | The app's own sites (§9.1) |
-   | `<Link>` | `https`, `http`, `mailto`, `tel` |
+   | `<Link>`, `<HelpLink>` | `https`, `http`, `mailto`, `tel` |
    | `<WebForm>`, checked by the engine (§4.5) | `https`, `http`, `mailto` |
    | `<ShareLink>`, `fyre.share` | `https`, `http` |
    | An image | `https`, and `data:` with a raster image |
    | A font | `https`, and `data:` with a font |
    | A 3D model | `https` |
+   | A video | `https` |
 
-   - `http` counts like `https` for an image, a font or a 3D model if the page itself comes from `http` on the same computer, as during development.
+   - `http` counts like `https` for an image, a font, a 3D model or a video if the page itself comes from `http` on the same computer, as during development.
    - A user name or a password MUST be refused in every address. `https://bank.example@evil.example/` leads to `evil.example`. The engine refuses it where the client never sees the address: for a stylesheet and the fonts in it, for a form, and for a script or a redirect that leads to an own site (§9.1). The console says why nothing happens, and does not show the password. After a redirect, there is a `CRANE_EVENT_NAVIGATION_FAILURE`, and `pushState()` throws a `SecurityError`.
    - The `item` of a `<ShareLink>` is an address if it starts with a scheme of this table, `/`, `./` or `../`. Everything else is a text.
    - Every redirect MUST pass the same check before it is followed.
-   - A page MUST NOT load an image, a font or a 3D model from the network of the user. The client refuses `localhost`, `0.0.0.0`, `[::]`, and private, link-local and loopback IP addresses, unless the page comes from the same host. Where the system tells it, the client SHOULD also refuse a host name that leads to such an address, after a redirect, too. There is one exception: if the host of the page itself leads into the network of the user, as in a company, the page may load from other names there. It may still not load from the computer of the user, unless it comes from there.
+   - A page MUST NOT load an image, a font, a 3D model or a video from the network of the user. The client refuses `localhost`, `0.0.0.0`, `[::]`, and private, link-local and loopback IP addresses, unless the page comes from the same host. Where the system tells it, the client SHOULD also refuse a host name that leads to such an address, after a redirect, too. There is one exception: if the host of the page itself leads into the network of the user, as in a company, the page may load from other names there. It may still not load from the computer of the user, unless it comes from there.
    - What a page has loaded MUST only be there for pages of the same origin (scheme, host and port). For every other page, the client MUST behave as if nobody had loaded it, and ask the server with all checks of this section. Otherwise a page could tell from the time that a download takes which files another site has loaded. This goes for finished files, for downloads that are still running, and for every cache in memory or on disk. What the app itself brings is there for every page.
    - A `<NavigationLink>` to another website is not refused: it opens in the browser (§9.1).
    - Everything else is refused with `FYRE-ATTR-001`, and a deep link with `FYRE-NAV-003`: `file:`, `javascript:`, `vbscript:`, `intent:`, `data:text/html`, and an address that cannot be parsed.
    - The name of a file on disk (temporary files, caches) MUST come from the validated content or from a hash, never from an address. Only a file that a server sends to the user has the name of §9.6. In the rewrite of a custom scheme (§4.4), `.` and `..` segments are refused.
    - Every `<Link>` handler MUST make this check **before** it hands the address to the system.
 5. **Strict Boolean Attribute Semantics (VML §3.4):** The engine reads and reports the booleans that hold the value of a control (§3.4). The client does it for all others:
-   - *Presence booleans* (`disabled`, `hidden`, `checked`, `required`, `readonly`, `multiple`, `novalidate`, `formnovalidate`, plus `autofocus`, `decorative`, `rich`): `false` when absent or explicitly `"false"` or `"0"`; `true` when present with `""`, `"true"`, `"1"`, or matching attribute name (any other value emits `FYRE-ATTR-001` and falls back to `false`).
+   - *Presence booleans* (`disabled`, `hidden`, `checked`, `required`, `readonly`, `multiple`, `novalidate`, `formnovalidate`, plus `autofocus`, `decorative`, `rich`, `primaryAction`): `false` when absent or explicitly `"false"` or `"0"`; `true` when present with `""`, `"true"`, `"1"`, or matching attribute name (any other value emits `FYRE-ATTR-001` and falls back to `false`).
    - *Explicit-value booleans* (`isOn`, `isPresented`, `isExpanded`, `animate`, `showsIndicators`, `aria-hidden`, `aria-disabled`, `aria-selected`, `aria-expanded`): parse `"true"` / `"1"` as `true` and `"false"` / `"0"` as `false` (any other value emits `FYRE-ATTR-001` and falls back to the element's default).
 
 ### 5.4 Case-Sensitive Tag Lookup, Fault Isolation & Covered Pages
@@ -1353,7 +1362,7 @@ A page never learns where a file is, because the path can contain names of peopl
 - A file that a server sends is for the user. The page gets no file record for it (§9.6).
 - In JavaScript, the engine puts a `File` object in the place of each file record. So a page uploads it as on the web: with `fetch`, in a `FormData`, with its framework, or with a `<WebForm>` (§4.5). When the page reads the content, or a form sends it, the engine calls `fyre.files` `read`.
 - `fyre.files` comes and goes with `fyre.filePicker`. Without them, drops and pastes only carry texts.
-- A modifier that opens a dialog for files by itself, such as `fileImporter`, `photosPicker`, `fileExporter` and `fileMover`, MUST only work if the app has registered `fyre.filePicker`. Otherwise it does nothing and emits `FYRE-CALL-001`. The `detail` of its event has `success` (`bool`). It never has the error of the system, which can name a folder. If one of the files chosen in a `fileImporter` cannot be read, `success` is false and there are no files. The `file` of `fileMover` is the `id` of a file record.
+- A modifier that opens a dialog for files by itself, such as `fileImporter`, `photosPicker`, `fileExporter` and `fileMover`, MUST only work if the app has registered `fyre.filePicker`. Otherwise it does nothing and emits `FYRE-CALL-001`. The `detail` of its event has `success` (`bool`). It never has the error of the system, which can name a folder. If one of the files chosen in a `fileImporter` cannot be read, `success` is false and there are no files. The `file` of `fileMover` is the `id` of a file record, and `files` is a list of them. `items` of `fileExporter` is a list of texts, each of which it saves in a file of its own. Both lists can be written in the style, or as JSON in an attribute. If the user closes such a dialog without choosing, the client also sends the event of `onCancellation:`, if the modifier has one, with an empty `detail`.
 - `photosPicker` has no name for its event, because SwiftUI only has the binding `selection` there. So it sends `change`, as other modifiers with a binding do. Its `detail` also has the `attribute` that `selection` names, and the `value` that this should have now: the `id` of the file record, or a list of them if the user can choose several photos. When the dialog opens, the photos that the attribute names are selected. What the page writes into the attribute while the dialog is open counts the next time that it opens. The dialog stays open until the photos are loaded, as in a browser. The page first hears `change`, and then `dismiss` and the event of the button, such as `photosPickerOnPrimaryAction`. If the user cancels before that, or the page closes the dialog, the loading ends, and the page hears no `change`. If a photo cannot be loaded, for example without a network, `success` is false, there are no files, and `value` is the old one.
 
 #### Tier A — Built-In Privacy-Safe Capabilities (MAY Ship in Layer 2 Core)
@@ -1383,7 +1392,7 @@ To ensure remote images and fonts inherit Crane's cookies, TLS trust store, Serv
 1. **`FyreImageResourceFetcher`:** `fetchImageData(from: url, for: page, maxBytes: Int) -> { data, statusCode?, mayBeKept? }`
 2. **`FyreFontResourceFetcher`:** `fetchFontData(from: url, for: page, maxBytes: Int) -> { data, statusCode?, mayBeKept? }`
 
-The page chooses the address of an image, a font or a 3D model. `FyreImageResourceFetcher` also fetches 3D models. So a fetcher that works standalone MUST NOT send the host app's cookies or credentials, and MUST NOT store cookies. `page` is the address of the page that wants the file. A fetcher MUST keep the files and the connections of each origin apart (§5.3): an open connection also answers sooner. One that works standalone SHOULD have an HTTP cache in memory, because each new page asks again (§10.2).
+The page chooses the address of an image, a font or a 3D model. `FyreImageResourceFetcher` also fetches 3D models, and videos where the client loads them whole (§10.2). So a fetcher that works standalone MUST NOT send the host app's cookies or credentials, and MUST NOT store cookies. `page` is the address of the page that wants the file. A fetcher MUST keep the files and the connections of each origin apart (§5.3): an open connection also answers sooner. One that works standalone SHOULD have an HTTP cache in memory, because each new page asks again (§10.2).
 
 For a file that is not in this cache, mostly because it is too large, the fetcher MUST ask with the `ETag` and the `Last-Modified` of the file that the client still has, and after a `304` the client keeps that file. Only the address that the file has come from after all redirects hears of it, and only for a page of the same origin. After `Cache-Control: no-store`, the client MUST NOT remember either of them, and with `Vary: *` no `Last-Modified`. A fetcher says with `mayBeKept: false` that the server has sent the file with `no-store`. Otherwise the client may keep it (§10.2).
 
@@ -1707,7 +1716,12 @@ GUI conformance classes MUST implement `FyreFontRegistry` to support both VML `<
    - Every address MUST pass the check of §5.3 for images (`FYRE-ATTR-001`).
    - `<AsyncImage src="...">` MUST support named template slots: `phase.empty` (loading), `phase.success` (loaded image), and `phase.failure` (error/fallback).
    - A `data:image/*` address that is too large or holds no image that can be decoded MUST render the `phase.failure` slot and emit `FYRE-ATTR-001`.
-2. **TUI Clients:**
+2. **Video (`<VideoPlayer>`):**
+   - The player of the system MUST NOT load by itself, because it would load from every address and send the cookies of the app. The client loads each part that the player asks for. Every request and every redirect passes the check of §5.3 for a video, no request sends cookies, and nothing is kept.
+   - The server has to send byte ranges. A stream (HLS) is refused with `FYRE-ATTR-001`, because the player would load its parts by itself.
+   - Where the client cannot load parts for the player, as on Apple Watch, it loads the whole file first, once the element is on the screen, and takes at most 50 MB.
+   - Offline, loading and error screens (§9.3) load no video.
+3. **TUI Clients:**
    - Render `<Image>` / `<AsyncImage>` using **Unicode half-block (`▀` / `▄`) truecolor ANSI cells** when `color-depth=truecolor` and pixel data is available, degrading cleanly to 256-color/ASCII art or `[alt]` text (and `phase.failure` slot) on monochrome or text-only terminals.
 
 ### 10.3 Declarative Animations & Reduced Motion
