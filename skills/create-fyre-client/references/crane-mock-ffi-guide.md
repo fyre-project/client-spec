@@ -104,7 +104,7 @@ Always encode and decode `SubtreeNode` using an explicit heap stack so **2,000-d
 ### Physical `CSSEnv` (`crane_mock_host_set_css_env`)
 `f64 safe_area_top` · `f64 safe_area_right` · `f64 safe_area_bottom` · `f64 safe_area_left` · `f64 keyboard_height` *(CSS Environment Variables Level 1 physical insets, RTL-safe)*.
 
-### Event Payloads (`crane_mock_event_kind` `1..21`)
+### Event Payloads (`crane_mock_event_kind` `1..22`)
 - `1 (RENDER_COMMIT)` → `RenderCommit`
 - `2 (NAVIGATION)` → `u64 tab_id`, `u8 kind (0..3)`, `str url`, `opt_str title`, `i32 entry_index`, `str entry_key`, `u8 presentation_hint (0..5)`, `bool is_restored`
 - `3 (DIALOG_REQUEST)` → `u64 id`, `u64 tab_id`, `u8 kind (0=alert,1=confirm,2=prompt,3=beforeunload,4=send a form again)`, `str origin`, `str message`, `str default_text`
@@ -125,7 +125,8 @@ Always encode and decode `SubtreeNode` using an explicit heap stack so **2,000-d
 - `18 (FILE_PROGRESS)` → `u64 id`, `u64 tab_id`, `u64 received`, `u8 state (0=loading,1=complete,2=broken off,3=cannot be written)`
 - `19 (NAVIGATION_STARTED)` → `u64 tab_id`, `str url`, `opt_str entry_key` (null for a new page), `u8 presentation_hint (0..5)`, `opt_u64 source_node_id`
 - `20 (NAVIGATION_ABORTED)` → `u64 tab_id`, `u8 reason (0=superseded,1=stopped,2=nothing to show,3=file,4=failure,5=another website)`
-- `21 (RESOURCE)` → `u64 id`, `u64 tab_id`, `u8 part` (`0` = `str url`, `u16 status`, `str type`, `opt_u64 size`, `u64 offset`, `opt_str version`, `bool can_be_kept`, `1` = `bytes`, `2` = the end, `3` = `u8 reason (0=no answer,1=not allowed,2=too large)`), for a file that the client has asked for with `load_resource`: `u64 id`, `u64 node_id`, `u8 kind (0=image,1=font,2=3D model,3=video)`, `str url`, `str accept`, `opt_u64 max_bytes`, `opt_str known_version`, `bool has_range`, and with a range `u64 offset`, `opt_u64 length`
+- `21 (RESOURCE)` → `u64 id`, `u64 tab_id`, `u8 part` (`0` = `str url`, `u16 status`, `str type`, `opt_u64 size`, `u64 offset`, `opt_str version`, `bool can_be_kept`, `1` = `bytes`, `2` = the end, `3` = `u8 reason (0=no answer,1=not allowed,2=too large,3=damaged)`), for a file that the client has asked for with `load_resource`: `u64 id`, `u64 node_id`, `u8 kind (0=image,1=font,2=3D model,3=video)`, `str url`, `str accept`, `opt_u64 max_bytes`, `opt_str known_version`, `bool has_range`, and with a range `u64 offset`, `opt_u64 length`
+- `22 (ACTIVATED)` → `u64 tab_id`, `u64 node_id`: comes once after each `activate`, when its click is over, whatever comes of it
 
 ### Safety Tip for DAG Inputs in Host Languages
 If a host language allows constructing shared-reference DAG `SubtreeNode`s in memory (e.g., 32-level binary DAG tests), run an iterative `seenIDs` check before encoding to `FYRE_WIRE_V2` so duplicate-ID DAGs are rejected in O(N) without exponential expansion (`FYRE-BRIDGE-001`).
