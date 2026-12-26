@@ -35,7 +35,7 @@ Key invariants:
     - **Boot-Frozen Custom Element Manifest:** `crane_mock_host_register_dialect_manifest` (JNI: `nativeHostRegisterDialectManifest`).
     - **Calls From a Page (`SPEC.md` §7.4):** `respond_call`, `emit_call`, `set_call_hook`, `register_capability_id`, `unregister_capability_id` (JNI: `nativeHostRespondCall`, `nativeHostEmitCall`, `nativeHostSetCallHook`).
     - **DevTools / MCP Lifecycle:** `crane_mock_host_start_devtools`, `crane_mock_host_stop_devtools` (JNI: `nativeHostStartDevtools`, `nativeHostStopDevtools`).
-    - Tabs, input, dialogs, emissions & environment: `set_input_hook`, `set_dialog_hook`, `set_profile_hook`, `set_sites`, `create_tab`, `close_tab`, `navigate`, `stop`, `reload`, `retry`, `go_history`, `request_resync`, `dispatch_input`, `respond_dialog`, `respond_file`, `retry_file`, `load_vml`, `load_vml_ex`, `allocate_node_ids`, `emit_ops`, `emit_commit`, `emit_navigation`, `emit_navigation_failure`, `emit_dialog`, `emit_console`, `emit_font_face`, `emit_open_url`, `emit_measure`, `simulate_connection_state`, `set_client_profile`, `set_dialect_capabilities`, `set_simulated_offline`, `is_simulated_offline`, `set_network_reachability`, `set_visibility`, `set_viewport`, `set_css_env`, `notify_layout_updated`, `notify_memory_pressure`, `flush_storage`, `query` (`1..15`, including `CRANE_QUERY_DIALECT_MANIFEST = 14` and `CRANE_QUERY_DEVTOOLS_INFO = 15`).
+    - Tabs, input, dialogs, emissions & environment: `set_input_hook`, `set_dialog_hook`, `set_profile_hook`, `set_sites`, `create_tab`, `close_tab`, `navigate`, `stop`, `reload`, `retry`, `go_history`, `request_resync`, `dispatch_input`, `respond_dialog`, `respond_file`, `retry_file`, `load_resource`, `cancel_resource`, `load_vml`, `load_vml_ex`, `allocate_node_ids`, `emit_ops`, `emit_commit`, `emit_navigation`, `emit_navigation_failure`, `emit_dialog`, `emit_console`, `emit_font_face`, `emit_open_url`, `emit_measure`, `simulate_connection_state`, `set_client_profile`, `set_dialect_capabilities`, `set_simulated_offline`, `is_simulated_offline`, `set_network_reachability`, `set_visibility`, `set_viewport`, `set_css_env`, `notify_layout_updated`, `notify_memory_pressure`, `flush_storage`, `query` (`1..15`, including `CRANE_QUERY_DIALECT_MANIFEST = 14` and `CRANE_QUERY_DEVTOOLS_INFO = 15`).
 
 ---
 
@@ -104,7 +104,7 @@ Always encode and decode `SubtreeNode` using an explicit heap stack so **2,000-d
 ### Physical `CSSEnv` (`crane_mock_host_set_css_env`)
 `f64 safe_area_top` · `f64 safe_area_right` · `f64 safe_area_bottom` · `f64 safe_area_left` · `f64 keyboard_height` *(CSS Environment Variables Level 1 physical insets, RTL-safe)*.
 
-### Event Payloads (`crane_mock_event_kind` `1..20`)
+### Event Payloads (`crane_mock_event_kind` `1..21`)
 - `1 (RENDER_COMMIT)` → `RenderCommit`
 - `2 (NAVIGATION)` → `u64 tab_id`, `u8 kind (0..3)`, `str url`, `opt_str title`, `i32 entry_index`, `str entry_key`, `u8 presentation_hint (0..5)`, `bool is_restored`
 - `3 (DIALOG_REQUEST)` → `u64 id`, `u64 tab_id`, `u8 kind (0=alert,1=confirm,2=prompt,3=beforeunload,4=send a form again)`, `str origin`, `str message`, `str default_text`
@@ -125,6 +125,7 @@ Always encode and decode `SubtreeNode` using an explicit heap stack so **2,000-d
 - `18 (FILE_PROGRESS)` → `u64 id`, `u64 tab_id`, `u64 received`, `u8 state (0=loading,1=complete,2=broken off,3=cannot be written)`
 - `19 (NAVIGATION_STARTED)` → `u64 tab_id`, `str url`, `opt_str entry_key` (null for a new page), `u8 presentation_hint (0..5)`, `opt_u64 source_node_id`
 - `20 (NAVIGATION_ABORTED)` → `u64 tab_id`, `u8 reason (0=superseded,1=stopped,2=nothing to show,3=file,4=failure,5=another website)`
+- `21 (RESOURCE)` → `u64 id`, `u64 tab_id`, `u8 part` (`0` = `str url`, `u16 status`, `str type`, `opt_u64 size`, `u64 offset`, `opt_str version`, `bool can_be_kept`, `1` = `bytes`, `2` = the end, `3` = `u8 reason (0=no answer,1=not allowed,2=too large)`), for a file that the client has asked for with `load_resource`: `u64 id`, `u64 node_id`, `u8 kind (0=image,1=font,2=3D model,3=video)`, `str url`, `str accept`, `opt_u64 max_bytes`, `opt_str known_version`, `bool has_range`, and with a range `u64 offset`, `opt_u64 length`
 
 ### Safety Tip for DAG Inputs in Host Languages
 If a host language allows constructing shared-reference DAG `SubtreeNode`s in memory (e.g., 32-level binary DAG tests), run an iterative `seenIDs` check before encoding to `FYRE_WIRE_V2` so duplicate-ID DAGs are rejected in O(N) without exponential expansion (`FYRE-BRIDGE-001`).
@@ -140,12 +141,12 @@ Every Layer-1 bridge and Layer-2 hook MUST enforce these non-negotiable safety i
    - **Go:** Wrap EVERY `//export` cgo callback trampoline with `defer func() { if r := recover(); r != nil { ... } }()`.
    - **C++ / JNI:** Wrap C++ `extern "C"` trampolines in `try { ... } catch (...)`; clear pending JVM exceptions (`ExceptionCheck` / `ExceptionClear`) in JNI callbacks before returning to Zig.
 2. **Zero Blocking I/O or `runBlocking` on UI / Render / Main Threads:**
-   - Calls from a page (`SPEC.md` §7.4), HTTP/disk image & font fetches, and Tier-2 `<head>` lifecycle disk cache I/O MUST execute off the UI/render/Main thread.
+   - Calls from a page (`SPEC.md` §7.4), `load_resource` and the decoding of images and fonts, and Tier-2 `<head>` lifecycle disk cache I/O MUST execute off the UI/render/Main thread.
    - NEVER call Kotlin `runBlocking` or wait synchronously on a Main/UI dispatcher inside a capability handler (prevents permanent `FILE_PICKER` / `MOTION` deadlocks and 60/120 fps frame hitches).
 3. **Handle Lifetime Read/Write Guards (UAF Prevention):**
    - Guard every native FFI/JNI/cgo handle (`crane_mock_host_t*`, `crane_geometry_t*`) with a read/write lifecycle lock (`ReentrantReadWriteLock`, `std::shared_mutex`, `sync.RWMutex`, `RwLock`): API calls hold a shared/read lock and check liveness; `destroy()` / `Close()` acquires an exclusive write lock, zeroes the handle, and only then invokes `crane_mock_host_destroy` / `crane_geometry_destroy`.
 4. **GC-Cycle Breakage on `Close()` / `shutdown()`:**
    - Before releasing or destroying a host handle, explicitly clear all installed callbacks (`set_delegate(NULL)`, `set_dialect_capabilities(..., NULL)`) so `destroy_ctx` fires and breaks callback-to-host GC cycles deterministically.
-5. **Deterministic GPU, Font, CSS & HTTP Resource Hygiene:**
-   - Pair every GPU texture, GTK `CssProvider`, `ImFontAtlas` rebuild, and HTTP session with deterministic eviction/cleanup strictly **outside** locked render passes, and reuse shared HTTP clients (never leaking a new `URLSession` per request).
+5. **Deterministic GPU, Font & CSS Resource Hygiene:**
+   - Pair every GPU texture, GTK `CssProvider` and `ImFontAtlas` rebuild with deterministic eviction/cleanup strictly **outside** locked render passes. A client has no HTTP client of its own: images, fonts, 3D models and videos come from `load_resource`.
    - Enforce `SafeAttributes::sanitizeUrl()` on every `<Link>` click before navigation or external `UriLauncher` dispatch.
