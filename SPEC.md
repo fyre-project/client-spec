@@ -4,13 +4,13 @@
 **Status:** Living Normative Specification (supersedes `SPEC.md` v1.2.0)  
 **Media Types:** `text/<dialect>+vml` · `text/<dialect>+vss` · `text/vss`  
 **Wire Protocol:** `FYRE_WIRE_V2` (`0x46595202`, on-wire little-endian bytes `02 52 59 46`) · `crane-mock` C ABI  
-**Companion Specifications:** [View Markup Language (VML) 2.2.0](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md) · [View Style Sheets (VSS) 1.2.0](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md) · [Crane Mock C ABI (`crane_mock.h`)](https://github.com/fyre-project/crane-mock/blob/main/include/crane_mock.h) · [Crane Platform Protocol](https://github.com/crana-casa/crane)
+**Companion Specifications:** [View Markup Language (VML) 2.2.0](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md) · [View Style Sheets (VSS) 1.2.0](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md) · [Crane Mock C ABI (`crane_mock.h`)](https://github.com/fyre-project/crane-mock/blob/main/include/crane_mock.h) · [Crane Platform Protocol](https://github.com/crane-casa/crane)
 
 ---
 
 ## Abstract
 
-A **Fyre Native Client** is a thin, idiomatic native UI rendering runtime that connects the **[Crane](https://github.com/crana-casa/crane)** web engine (or the shared Zig **[`crane-mock`](https://github.com/fyre-project/crane-mock)** core engine during development, testing, and showcase execution) to a real native UI toolkit — such as SwiftUI, Jetpack Compose, Qt 6 Quick, GTK 4, Iced, GPUI, Dear ImGui, LVGL, Ratatui, Bubble Tea, WinUI 3, Slint, or Flutter.
+A **Fyre Native Client** is a thin, idiomatic native UI rendering runtime that connects the **[Crane](https://github.com/crane-casa/crane)** web engine (or the shared Zig **[`crane-mock`](https://github.com/fyre-project/crane-mock)** core engine during development, testing, and showcase execution) to a real native UI toolkit — such as SwiftUI, Jetpack Compose, Qt 6 Quick, GTK 4, Iced, GPUI, Dear ImGui, LVGL, Ratatui, Bubble Tea, WinUI 3, Slint, or Flutter.
 
 Whereas [VML](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md) defines the document markup and [VSS](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md) defines the stylesheet cascade, **this specification defines the complete engineering contract of the native client itself**:
 

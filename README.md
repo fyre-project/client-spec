@@ -17,7 +17,7 @@ Definitive, RFC 2119 normative engineering specification (**[`SPEC.md`](./SPEC.m
 - **[VSS Specification](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md)** (`text/<dialect>+vss` & `text/vss`)
 - **[Shared Zig Mock Crane Engine (`crane-mock`)](https://github.com/fyre-project/crane-mock)** (`libcrane_mock` — C ABI / JNI exports + `FYRE_WIRE_V2` + `SHA256SUMS`)
 - **[Shared Bridges & TCK](https://github.com/fyre-project)** — `fyre-bridge-rs` (shared Rust FFI/wire crate), `fyre-bridge-cpp` (shared C++20 FFI/wire library), and `fyre-tck` (cross-client golden wire vectors & conformance fixtures)
-- **[Crane Web Engine](https://github.com/crana-casa/crane)** (`include/crane.h` & Platform Protocol §6.9)
+- **[Crane Web Engine](https://github.com/crane-casa/crane)** (`include/crane.h` & Platform Protocol §6.9)
 - **[Fyre Brand Identity](https://github.com/fyre-project/fyre-brand)** (Faceted Glass Planes icons, banners, and adaptive headers)
 
 ## Install the Agent Skill
