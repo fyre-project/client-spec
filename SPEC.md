@@ -701,7 +701,7 @@ A client MUST send exactly these messages, and an engine MUST turn them into exa
 | chooses files in a dialog of `file_modifiers`, or with an element for files (§3.4) | `custom_event` with the name in the modifier, or `change` for `photosPicker` and for the element, and the files in `detail` (§8.2) | This event. In a form, `input` comes before it, and `change`, too, if it is not a `change` itself (§4.5) |
 | opens or closes a `<DisclosureGroup>` | `edit_control`, `is_final = true` | `input`, then `change` |
 | closes a sheet, cover, popover, inspector, alert, confirmation dialog, file dialog, search field or any other view that a modifier has opened | `custom_event` `dismiss` on the element with the modifier | `dismiss` |
-| pulls to refresh | `custom_event` `refresh` on the element with the modifier | `refresh` |
+| pulls to refresh | `custom_event` `refresh` on the element with the modifier | `refresh`. `CRANE_EVENT_REFRESHED` says when the page is done with it (see below) |
 | closes a dialog for files without choosing | `custom_event` with the name of `onCancellation:`, if the modifier has one, besides `dismiss` | These events |
 | does the primary action on rows of a list with `contextMenu(menu:, primaryAction:)` | `custom_event` with the name of `primaryAction:` and `{"selection": string[]}` | This event |
 | cuts from a view with `cuttable(action:)` | `custom_event` with the name of `action:` | This event |
@@ -734,7 +734,7 @@ An engine dispatches `input` only if the value differs from the last one it hear
 
 The comparison ignores the case of ASCII letters. The default name of a modifier MUST NOT be one of these either. The only exception is `refresh` for `refreshable()`, because the client sends this event anyway when the user does the same thing. `onSubmit()` in SwiftUI has no default name, so without one it is refused, too: a page could take its `submit` for that of a form. For the same reason, an engine MUST drop a `submit` that does not come from a text control.
 
-#### All 22 Normative Host Event Kinds (`crane_mock_event_kind`)
+#### All 23 Normative Host Event Kinds (`crane_mock_event_kind`)
 
 | Value | Kind | `FYRE_WIRE_V2` Payload |
 |---|---|---|
@@ -760,6 +760,7 @@ The comparison ignores the case of ASCII letters. The default name of a modifier
 | `20` | `CRANE_EVENT_NAVIGATION_ABORTED` | `u64 tab_id`, `u8 reason (0=something newer takes its place,1=stopped,2=nothing to show,3=a file,4=a failure,5=another website)`: that page does not come (§9.1) |
 | `21` | `CRANE_EVENT_RESOURCE` | `u64 id`, `u64 tab_id`, `u8 part`, and what belongs to this part of a file that the client loads for a page (§8.2). `0` is what the server says: `str url`, `u16 status`, `str type`, `opt_u64 size`, `u64 offset`, `opt_str version`, `bool can_be_kept`. `1` are the next bytes: `bytes`. `2` is the end. `3` is the end without the file: `u8 reason (0=no answer,1=not allowed,2=too large,3=damaged)`. Only a font can be damaged (§10.1) |
 | `22` | `CRANE_EVENT_ACTIVATED` | `u64 tab_id`, `u64 node_id`: the click of an `activate` is over, whatever comes of it (see below) |
+| `23` | `CRANE_EVENT_REFRESHED` | `u64 tab_id`, `u64 node_id`, `bool has_waited`: the page is done with a `refresh`, and whether a script has said how long that takes (see below) |
 
 **The End of a Click:** Native lists show a row as pressed until it is clear what comes of the tap. `CRANE_EVENT_ACTIVATED` says when that is: the page has heard the `click`, and what comes of it has begun.
 
@@ -768,6 +769,15 @@ The comparison ignores the case of ASCII letters. The default name of a modifier
 - If a script opens a dialog during the click, it waits for the answer, and what it does after that is still part of the click. So the event comes after that. If another page comes instead, the event follows right after `CRANE_EVENT_NAVIGATION`. The questions of the engine itself (§4.5, §9.5) do not hold it up.
 - `click()` of a script has no such event. During a click of the user, it is a part of that one. If the tab closes during the click, nothing comes after `CRANE_EVENT_TAB_DESTROYED`.
 - A client that shows what the user has pressed ends that with this event. If a `CRANE_EVENT_NAVIGATION_STARTED` has named the element before, it MAY go on until this page is there or does not come. A client that needs none of this ignores the event.
+
+**The End of a Refresh:** After the user has pulled a view down, the spinner stays until the page has the new data. Only a script knows when that is. So the event of `refresh` has the method `waitUntil(promise)`, by the rules of [`ExtendableEvent`](https://w3c.github.io/ServiceWorker/#extendableevent-interface) (VML §6.2). This is an addition to the web, where only the events of a service worker have it.
+
+- The engine MUST answer each `refresh` of the client with exactly one `CRANE_EVENT_REFRESHED`, with the same `node_id`. Until then, the spinner MUST stay, whatever changes on the page.
+- **With `has_waited`,** a script has called `waitUntil()`, once or several times, and the last of these promises has ended, whether it has worked or not. The commits that the scripts have caused until then come first. The client MUST end the spinner now.
+- **Without it,** no script has called that. Then the event comes as soon as the page has heard `refresh`, and the client ends the spinner by itself: with the next commit that changes something in the element, or at once if there has been one since the pull, and 1.5 seconds after the pull at the latest.
+- `waitUntil()` MUST throw an `InvalidStateError` if the event is over and none of its promises runs any more.
+- If a script opens a dialog while the page hears `refresh`, the event comes after the answer and the rest of the script. If another page comes, nobody waits any more, and the event follows right after `CRANE_EVENT_NAVIGATION`. If the tab closes, nothing comes after `CRANE_EVENT_TAB_DESTROYED`.
+- In some toolkits, the page itself says whether the spinner is there, for example with `isRefreshing` in Jetpack Compose. Their clients ignore the event.
 
 **Follow the Pointer Only When Asked:** Following the pointer over every element makes drawing and scrolling slower, and few pages need it. So a client MUST NOT do it by itself.
 
@@ -829,7 +839,7 @@ FileResponse :=               // respond_file (§9.6)
 ResourceRequest :=            // load_resource (§8.2)
   u64       id                // A number of the client
   u64       node_id           // The element that shows the file, or 0 if it belongs to no page
-  u8        kind              // 0 = image, 1 = font, 2 = 3D model, 3 = video
+  u8        kind              // 0 = image, 1 = font, 2 = 3D model, 3 = video, 4 = what a playlist names
   str       url
   str       accept            // The types that the client can use, or empty for all
   opt_u64   max_bytes
@@ -1097,7 +1107,9 @@ Native UI toolkits frequently assert, trap, or exhibit undefined layout behavior
    | A font | `https`, and `data:` with a font |
    | A 3D model | `https` |
    | A video | `https` |
+   | What the playlist of a stream (HLS) names: a part, its start, a key, or another playlist | `https`, and `data:` of any type |
 
+   - What a playlist names belongs to its video. So each rule for a video below goes for it, too.
    - `http` counts like `https` for an image, a font, a 3D model or a video if the page itself comes from `http` on the same computer, as during development.
    - A user name or a password MUST be refused in every address. `https://bank.example@evil.example/` leads to `evil.example`. The engine refuses it where the client never sees the address: for a link, for a stylesheet and the fonts in it, for a form, and for a script or a redirect that leads to an own site (§9.1). The console says why nothing happens, and does not show the password. After a redirect, there is a `CRANE_EVENT_NAVIGATION_FAILURE`, and `pushState()` throws a `SecurityError`.
    - The `item` of a `<ShareLink>` is an address if it starts with a scheme of this table, `/`, `./` or `../`. Everything else is a text.
@@ -1423,6 +1435,7 @@ An image, a font, a 3D model and a video come through the engine. The client ask
 1. **The Request** (`ResourceRequest`, §4.2):
    - `id` is a number of the client. No other file that still loads can have it.
    - `node_id` is the element that shows the file. So the engine knows which page wants it, also if another page covers that one. For the font of a stylesheet, it is the root of the page. With `0`, the file belongs to no page, but to a screen of the app. Then the page in front counts, if there is one.
+   - `kind` is `3` for a video, and also for the playlist of a stream (HLS). Everything that a playlist names has `4`: a part, its start, a key, or another playlist. The rules are those of a video, with one exception: a playlist can hold all of these itself, in a `data:` address of any type. Then nothing goes over the network, and the policy of the page does not count, as in the browsers that play streams. Nothing can be relative to such an address, so a playlist in one can only name full addresses.
    - `accept` says which types the client can use, as in the HTTP header: only the client knows whether it can show an AVIF image.
    - `max_bytes` is how much the client takes at most (§10.1, §10.2).
 2. **The Answer** comes with `CRANE_EVENT_RESOURCE`, on the thread of the engine: first what the server says, then the bytes in small pieces of at most 256 KB, and then the end. The first event can come before `loadResource` returns. Neither side needs the whole file a second time, just to hand it over. An address in the file, for example in the playlist of a stream, is relative to `url`, which is where the redirects have led. What a `status` means is up to the client.
@@ -1437,7 +1450,7 @@ An image, a font, a 3D model and a video come through the engine. The client ask
 6. **The Parts of a Video:** With a range, the engine only asks for this part. If the `status` is `200` and not `206`, the server has no parts, and the whole file comes, beginning with `offset = 0`. The file can change between two parts, so the client MUST compare the `version` of all of them.
 7. **Until It Is Over:** A file goes on until it is complete, until it fails, until the client calls `cancelResource`, or until the tab closes. The client MUST cancel what nobody needs any more, for example when the element goes away, or when the user jumps to another place in a video. After that, no event comes about it. Whether a video still loads while another page covers it is up to the client.
 8. **Asking First:** The player of a system can load the parts of a stream (HLS) itself. The rules of the page count for them, too, as in a browser that plays streams. The client still loads each playlist with `loadResource`. Before the player hears of the parts in it, the client MUST ask with `checkResources` whether the page may load them, and the player MUST NOT hear of an address with a no.
-   - The client names the element, the kind of file and the address from which the playlist has come, and gives the engine all addresses in it at once. They are relative to that one. The engine answers at once, yes or no for each address, in the same order.
+   - The client names the element, the kind of file (`4`) and the address from which the playlist has come, and gives the engine all addresses in it at once. They are relative to that one. The engine answers at once, yes or no for each address, in the same order.
    - Each answer is the one that `loadResource` gives before it asks a server, by the rules of item 3. The path in a policy counts, also if the playlist itself has come after a redirect. If the element or its page is gone, the answer is always a no.
    - Nobody hears of the question. So the engine cannot say where the name of a host leads, and the client MUST check that itself (§5.3).
    - The console says why, as for a load, but only once for each website and each reason, and at most 100 times for one page. A playlist can have thousands of parts, and that of a live stream comes again every few seconds.
