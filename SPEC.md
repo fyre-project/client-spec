@@ -1947,13 +1947,18 @@ void crane_mock_host_stop_devtools(crane_mock_host_t *host);
 
 - **JNI Binding:** `nativeHostStartDevtools` / `nativeHostStopDevtools`.
 - **`FYRE_WIRE_V2` Layouts:**
-  - `DevToolsOptions`: `bool enabled` · `str host` (MUST be loopback `"127.0.0.1"` or `"::1"`) · `u16 port` (default `9222`, `0` = ephemeral) · `bool enable_mcp` · `u16 mcp_port` (`0` = ephemeral).
-  - `DevToolsInfo`: `bool active` · `str inspector_url` · `str frontend_url` · `str mcp_url` · `u16 port`.
+  - `DevToolsOptions`: `bool enabled` · `str host` (`"127.0.0.1"`, `"::1"` or `"localhost"`, and empty stands for the first one) · `u16 port` (default `9222`, `0` = ephemeral) · `bool enable_mcp` · `u16 mcp_port` (`0` = ephemeral).
+  - `DevToolsInfo`: `bool active` · `str inspector_url` · `str frontend_url` · `str mcp_url` · `str bearer_token` (for `mcp_url`, and empty without MCP) · `u16 port`.
 - **Mandatory DevTools / MCP Security Hardening Rules:**
-  1. **Stripped from Release Builds:** DevTools HTTP servers, MCP JSON-RPC servers, `FyreDiagnosticsOverlay`, and `FyreNodeHighlightOverlay` MUST be compiled strictly under debug guards (`#if DEBUG`, `BuildConfig.DEBUG`, `NDEBUG`, `cfg(debug_assertions)`, or explicit debug build tag) and **completely stripped from Release binaries**.
-  2. **Loopback Binding ONLY:** In debug builds, DevTools and MCP listeners MUST bind strictly to loopback (`127.0.0.1` or `[::1]`); binding to `0.0.0.0`, `::`, or non-loopback interfaces MUST be rejected (`FYRE-DEVTOOLS-001`).
-  3. **256-Bit Cryptographically Random Bearer Token REQUIRED:** Every DevTools/MCP server session MUST generate a fresh **256-bit cryptographically random Bearer token** (32 bytes from OS CSPRNG, hex/base64url encoded) and MUST authenticate every HTTP, JSON-RPC, and WebSocket request via `Authorization: Bearer <token>` using constant-time byte comparison, returning `401 Unauthorized` on missing/invalid tokens.
-  4. **Strict Cross-Origin Rejection (`Origin` Header Check):** Every DevTools/MCP HTTP/WebSocket endpoint MUST validate the `Origin` request header and **reject any cross-origin request with `403 Forbidden`** (never sending `Access-Control-Allow-Origin: *`), preventing malicious web pages and DNS-rebinding attacks from invoking `fyre.invokeCapability` or reading DOM state on localhost.
+  1. **Stripped from Release Builds:** DevTools HTTP servers, MCP JSON-RPC servers, `FyreDiagnosticsOverlay`, and `FyreNodeHighlightOverlay` MUST be compiled strictly under debug guards (`#if DEBUG`, `BuildConfig.DEBUG`, `!defined(NDEBUG)`, `cfg(debug_assertions)`, or explicit debug build tag) and **completely stripped from Release binaries**. `NDEBUG` alone means the opposite: C and C++ projects define it in release builds. In a debug build, the servers MUST be off until the developer starts them.
+  2. **Loopback Binding ONLY:** In debug builds, DevTools and MCP listeners MUST bind strictly to loopback (`127.0.0.1` or `[::1]`); binding to `0.0.0.0`, `::`, or non-loopback interfaces MUST be rejected. For such a `host`, the engine returns `CRANE_MOCK_ERR_INVALID_ARGUMENT`, and the client reports `FYRE-DEVTOOLS-001`.
+  3. **DevTools: No Token, as in Chrome.** The DevTools of Chrome (`chrome://inspect`) cannot send a token, so the server for them MUST NOT ask for one. It checks two headers instead:
+     - A request MUST be refused if its `Host` is a name other than `localhost` or one below it, such as `app.localhost`. The answer is `500`, as in Chrome. An IP address is fine, and neither the port nor the case of the letters counts. A website can let its own name lead to this computer (DNS rebinding). For the browser, that is a request to the same website, so it has no `Origin`. Only `Host` gives it away.
+     - A WebSocket with an `Origin` MUST be refused (`403`), whatever the `Origin` is. A browser sends it for every website, and `chrome://inspect` never does. An address with `devtools://` in the address bar of Chrome sends it, too. Chrome refuses that with its own server as well, so the developer has to use `chrome://inspect`.
+  4. **MCP: A Token for Every Request.** The server for MCP MUST check `Host` in the same way, and refuse every request with an `Origin` (both `403`). After that, it MUST ask for `Authorization: Bearer <token>` (`401` if it is missing or wrong), also for `fyre.invokeCapability` and `fyre.invokeFunction`. Each start makes a new token: 32 random bytes from the operating system, in hex. The server compares it in constant time, and never takes it from the address. It is `bearer_token` in `DevToolsInfo`, and the client MUST show it to the developer together with `mcp_url`, but not in a log that other programs can read.
+  5. **Nothing for Websites:** No answer of these servers has `Access-Control-Allow-Origin`. So a website cannot read it, also where the server has answered.
+
+  `security/debug_server.json` in `fyre-tck` has requests to both servers with the answers, and the hosts at which they may listen.
 - **MCP Integration (Aligned with `crane_browser_start_mcp` in `include/crane.h`):**
   When `enable_mcp = true`, the authenticated loopback Streamable HTTP / JSON-RPC MCP endpoint exposes Fyre inspection tools:
   - `fyre.getManifest` — Inspect active `DialectManifest`
@@ -1974,7 +1979,7 @@ Before releasing or merging a Fyre client, **ALL FOUR** hardening gates MUST pas
 2. **Zero Linter / Static Analysis Warnings:** Platform linters (`swiftlint` / Android Lint / `clang-tidy` / `cargo clippy --all-targets -- -D warnings` / `golangci-lint` or `staticcheck`) clean.
 3. **Zero DEBUG / DevTools Symbol Leaks in Release Binaries (+ Debug Hardening Verification):**
    - DevTools server listeners, MCP HTTP endpoints, `FyreDiagnosticsOverlay`, and `FyreNodeHighlightOverlay` MUST be completely stripped from Release builds.
-   - Verify via `nm` / `strings` (Apple/C++/Rust/Go) or R8/ProGuard verification rules (Android) that debug-only DevTools overlays and localhost listener code are absent in Release binaries, and verify Debug DevTools/MCP rejects non-loopback binds, missing/wrong 256-bit Bearer tokens (`401`), and cross-origin `Origin` headers (`403`).
+   - Verify via `nm` / `strings` (Apple/C++/Rust/Go) or R8/ProGuard verification rules (Android) that debug-only DevTools overlays and localhost listener code are absent in Release binaries, and verify that the servers of a debug build only listen where `security/debug_server.json` of `fyre-tck` allows it, and answer its requests as it says (§11.3).
 4. **Zero Privacy Framework / Permission Leaks:** Pass the Build-Time Privacy Isolation Audit Gate (§8.4) via `otool -L`, `aapt2 dump permissions`, or CMake/ldd verification.
 
 ---
