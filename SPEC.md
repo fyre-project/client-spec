@@ -549,7 +549,7 @@ Every Fyre client MUST expose the following six core abstractions (adapted to ho
 
 1. **`FyreEngineHost` (Layer 1 — `fyre-bridge`):**
    - Abstracts the underlying engine (`LocalVMLMockHost` in mode 0, `ProgrammaticMockHost` in mode 1, or real Crane).
-   - Required operations: `start()`, `shutdown()`, `setDelegate(...)`, `setSites(sites)`, `createTab(initialURL, profile, isScriptClosable)`, `closeTab(tabID, promptUnload)`, `navigate(tabID, url, presentationHint)`, `stop(tabID)`, `reload(tabID)`, `retry(tabID, isFromUser)`, `goHistory(tabID, delta)`, `returnToEntry(tabID, entryKey, url, left)`, `forgetEntry(tabID, entryKey)`, `saveTab(tabID, maxBytes)`, `restoreTab(tabID, saved, entryKey)`, `requestResync(tabID)`, `dispatchInput(tabID, event)`, `respondDialog(requestID, response)`, `respondCall(callID, response)`, `respondFile(fileID, path)`, `retryFile(fileID)`, `loadResource(tabID, request)`, `cancelResource(id)`, `checkResources(tabID, nodeID, kind, baseURL, urls)`, `setClientProfile(tabID, profile)`, `setDialectCapabilities(caps, probe)`, `registerDialectManifest(manifest)`, `setNetworkReachability(state)`, `setVisibility(tabID, visible)`, `setViewport(tabID, metrics)`, `setCSSEnv(tabID, env)`, `notifyLayoutUpdated(tabID)`, `notifyMemoryPressure(level)`, `flushStorage()`, `registerCapabilityID(id)`, `unregisterCapabilityID(id)`, `startDevTools(options)`, `stopDevTools()`, plus `geometrySnapshot(for: tabID)`, and two that need no tab and no running engine: `parse(markup, manifest)` reads the templates that come with the app (§5.2), and `address(text, relativeTo)` reads an address (§5.3), on any thread. There is one URL Standard, so every engine MUST give the same answer, and which engine gives it does not matter.
+   - Required operations: `start()`, `shutdown()`, `setDelegate(...)`, `setSites(sites)`, `createTab(initialURL, profile, isScriptClosable)`, `closeTab(tabID, promptUnload)`, `navigate(tabID, url, presentationHint)`, `stop(tabID)`, `reload(tabID)`, `retry(tabID, isFromUser)`, `goHistory(tabID, delta)`, `returnToEntry(tabID, entryKey, url, left)`, `forgetEntry(tabID, entryKey)`, `saveTab(tabID, maxBytes)`, `restoreTab(tabID, saved, entryKey)`, `requestResync(tabID)`, `dispatchInput(tabID, event)`, `respondDialog(requestID, response)`, `respondCall(callID, response)`, `respondFile(fileID, path)`, `retryFile(fileID)`, `loadResource(tabID, request)`, `cancelResource(id)`, `checkResources(tabID, nodeID, kind, baseURL, urls)`, `webFrame(tabID, nodeID, url)`, `setClientProfile(tabID, profile)`, `setDialectCapabilities(caps, probe)`, `registerDialectManifest(manifest)`, `setNetworkReachability(state)`, `setVisibility(tabID, visible)`, `setViewport(tabID, metrics)`, `setCSSEnv(tabID, env)`, `notifyLayoutUpdated(tabID)`, `notifyMemoryPressure(level)`, `flushStorage()`, `registerCapabilityID(id)`, `unregisterCapabilityID(id)`, `startDevTools(options)`, `stopDevTools()`, plus `geometrySnapshot(for: tabID)`, and two that need no tab and no running engine: `parse(markup, manifest)` reads the templates that come with the app (§5.2), and `address(text, relativeTo)` reads an address (§5.3), on any thread. There is one URL Standard, so every engine MUST give the same answer, and which engine gives it does not matter.
 2. **`FyreEngine` (Layer 2 — Lifecycle & Shared Services):**
    - Owns one `FyreEngineHost`, one `FyreElementRegistry`, one `FyreFontRegistry` (if GUI), one `FyreImageLoader`, one `FyreLifecycleTemplateStore`, one `FyreCapabilityRegistry`, one `FyreReachabilityMonitor`, and the table of active `FyreTabSession`s.
    - Publishes the boot-frozen `DialectManifest` (`elements`, `modifiers`, `native_functions`) and `DialectCapabilities` once at `start()`; synchronizes dynamically observable capability availability (`registerCapabilityID`/`unregisterCapabilityID`) at runtime (§3.5).
@@ -847,6 +847,11 @@ ResourceRequest :=            // load_resource (§8.2)
   opt_str   known_version     // The version of the file that the client still has
   bool      has_range         // Only for a part of a video
   u64 offset, opt_u64 length  // With has_range. Without a length, everything from there on
+
+WebFrame :=                   // The answer to web_frame (§8.2). Empty if the page may not show the website
+  str       url               // The full address
+  str       policy            // What the policies of the page say about websites inside of it
+  str       referrer_policy   // "no-referrer" for example, or empty
 ```
 
 ### 4.3 Threading, Locking, FFI & Resource Safety Invariants
@@ -1112,14 +1117,15 @@ Native UI toolkits frequently assert, trap, or exhibit undefined layout behavior
    | A 3D model | `https` |
    | A video | `https` |
    | What the playlist of a stream (HLS) names: a part, its start, a key, or another playlist | `https`, and `data:` of any type |
+   | A website inside of a page, checked by the engine (§8.2) | `https` |
 
    - What a playlist names belongs to its video. So each rule for a video below goes for it, too.
-   - `http` counts like `https` for an image, a font, a 3D model or a video if the page itself comes from `http` on the same computer, as during development.
+   - `http` counts like `https` for an image, a font, a 3D model, a video or a website inside of a page if the page itself comes from `http` on the same computer, as during development.
    - A user name or a password MUST be refused in every address. `https://bank.example@evil.example/` leads to `evil.example`. The engine refuses it where the client never sees the address: for a link, for a stylesheet and the fonts in it, for a form, and for a script or a redirect that leads to an own site (§9.1). The console says why nothing happens, and does not show the password. After a redirect, there is a `CRANE_EVENT_NAVIGATION_FAILURE`, and `pushState()` throws a `SecurityError`.
    - The `item` of a `<ShareLink>` is an address if it starts with a scheme of this table, `/`, `./` or `../`. Everything else is a text.
    - Every redirect MUST pass the same check before it is followed.
    - For an image, a font, a 3D model and a video, the engine makes this check, because it loads the file (§8.2). A client MAY also refuse such an address by itself, with `FYRE-ATTR-001`.
-   - A page MUST NOT load an image, a font, a 3D model or a video from the network of the user. The engine refuses `localhost`, `0.0.0.0`, `[::]`, and private, link-local and loopback IP addresses, unless the page comes from the same host. It also refuses a host name that leads to such an address, after a redirect, too. There is one exception: if the host of the page itself leads into the network of the user, as in a company, the page may load from other names there. It may still not load from the computer of the user, unless it comes from there.
+   - A page MUST NOT load an image, a font, a 3D model, a video or a website from the network of the user. The engine refuses `localhost`, `0.0.0.0`, `[::]`, and private, link-local and loopback IP addresses, unless the page comes from the same host. It also refuses a host name that leads to such an address, after a redirect, too. There is one exception: if the host of the page itself leads into the network of the user, as in a company, the page may load from other names there. It may still not load from the computer of the user, unless it comes from there.
    - What a page has loaded MUST only be there for pages of the same origin (scheme, host and port). For every other page, the client MUST behave as if nobody had loaded it, and ask the engine again, with all checks of this section. Otherwise a page could tell from the time that a download takes which files another site has loaded. This goes for finished files, for downloads that are still running, and for every cache in memory or on disk. What the app itself brings is there for every page.
    - A `<NavigationLink>` to another website is not refused: it opens in the browser (§9.1). So does a mail or a phone number in the app that the system has for it.
    - Everything else is refused with `FYRE-ATTR-001`, and a deep link with `FYRE-NAV-003`: `file:`, `javascript:`, `vbscript:`, `intent:`, `data:text/html`, and an address that cannot be parsed. If it is the address of a link, the engine does that, and the console says why nothing happens.
@@ -1459,6 +1465,55 @@ An image, a font, a 3D model and a video come through the engine. The client ask
    - Each answer is the one that `loadResource` gives before it asks a server, by the rules of item 3. The path in a policy counts, also if the playlist itself has come after a redirect. If the element or its page is gone, the answer is always a no.
    - Nobody hears of the question. So the engine cannot say where the name of a host leads, and the client MUST check that itself (§5.3).
    - The console says why, as for a load, but only once for each website and each reason, and at most 100 times for one page. A playlist can have thousands of parts, and that of a live stream comes again every few seconds.
+
+#### A Website Inside of a Page
+A page can show a website (HTML) if the dialect has an element for it, such as `<WebView url="…">` in SwiftUI. A client shows it with a web view of its system. It is an opt-in module, and no app without it links the web view.
+
+**A website may do what it may do in an `<iframe>` of a browser**, apart from the differences that this section names. The page and the website know nothing of each other, and neither of them trusts the other. All of this comes from what Chrome 159, Firefox 161 and WebKit of macOS 27.3 do.
+
+1. **Asking the Engine:** Before a website loads, the client MUST call `webFrame(tabID, nodeID, url)` with the element and the address as the page has written it. Nobody hears of the question. The engine checks
+   - the table of §5.3,
+   - `Content-Security-Policy` of the page: `frame-src`, or else `child-src`, or else `default-src`. With `upgrade-insecure-requests`, `http:` first becomes `https:`, unless it leads to the computer of the user.
+
+   If one of them says no, or if no page has the element any more, the answer is empty, and the client MUST NOT load anything. The console says why.
+2. **The Answer** (`WebFrame`, §4.2) has what the web view needs to go on by the same rules, because the engine never sees a redirect or a link inside of the website:
+   - `url` is the full address.
+   - `policy` is the text of a `Content-Security-Policy`. Each policy of the page has one part there, with a comma between them. It only holds `frame-src` (also in place of a `child-src` or `default-src`), `sandbox` and `upgrade-insecure-requests`. All of them count for a website inside of the page in a browser, too. The engine leaves out everything else, above all a `nonce`, and of the words in quotes it only leaves `'self'` and `'none'`.
+   - `referrer_policy` is the last word in the `Referrer-Policy` of the page that the engine knows, and empty if there is none.
+3. **The Frame:** The website MUST stand in a real `<iframe>`, in an empty page that the client makes itself. As the page of the web view itself, a website would have rights that it has in no browser: its own cookies, `X-Frame-Options` would not count, and `target="_top"` would look like any other link. The empty page
+   - has the origin of the page around it and the path `/`. Without this origin, `X-Frame-Options: SAMEORIGIN`, `frame-ancestors` and `'self'` would mean something else, and `http:` would load. A website of the same origin can read its address and change it. So nothing else MUST be in it: neither the path of the page, nor anything of its content.
+   - has `policy` and `referrer_policy` as headers. If the web view only takes a `<meta>`, the flags of `sandbox` go into the attribute of that name of the `<iframe>`, because a `<meta>` cannot say them.
+   - forbids the website to ask for the location, the camera, the microphone, the screen, and the sensors for motion (`allow="geolocation 'none'; …"`), also if it has the origin of the page. A page only gets them as capabilities (§8.1), and a web view would ask the user in the name of the app.
+4. **What Follows From That** is up to the web view, and a client MUST test it:
+
+   | In the website | What happens |
+   |---|---|
+   | An address with `http:`, also after a redirect | It never loads |
+   | The server does not want to be inside of another website: `X-Frame-Options`, or `frame-ancestors` | It is not shown. The console says why |
+   | A redirect, a link or a script leads to where `frame-src` of the page says no | It does not load. The console says why |
+   | A frame inside of the website | Its own policy counts, and not that of the page |
+   | A link without a `target` | It opens inside |
+   | A sound before the user has clicked, tapped or pressed a key there | It does not play, also not for a website of the same origin. `play()` throws a `NotAllowedError` |
+
+5. **Out of the Website:** Three things lead out of it, and all of them need the user: a link with `target="_blank"`, one with `target="_top"`, and an address for another app, such as `tel:`.
+   - `_top` counts like a link of the page (§9.1): an own site opens in the app, and every other one in the browser. For `_blank`, the browser opens. Every address goes through the table for links (§5.3).
+   - The user MUST have clicked, tapped or pressed a key in a website of the same origin as the one that wants this, at most 5 seconds ago. Each tap counts once. Otherwise, a script could open the browser again and again, or an advertisement inside of the website could wait for the next tap next to it.
+   - The website MUST NOT be able to say by itself that there was a tap. A script can press a link with `click()`, and a web view can report that like a tap of the user. The client gets this from the web view, or from events with `isTrusted` in a script that the website cannot see.
+   - Chrome also tries to open an address of another app without a tap. A client MUST NOT.
+6. **Apart From the Page:** The website MUST NOT see the page, the engine, a capability or a cookie of the engine, and nobody in it hears who is signed in in the app. The cookies of all websites are in a store of the web view that belongs to nobody else, neither to the engine nor to other web views of the app. Within it, what a website stores counts for the site of the page around it only, as in Firefox and WebKit. The page only hears `load` at the element, each time when something has loaded, and also if the website is not shown. It MUST NOT hear anything else: no title, no address after the first one, no size, no scroll position and no error. The modifiers of a dialect for those are not there.
+   - What the user does in the website is nothing for the page. It could be a password. While the user types there, the page MUST NOT hear any key: neither a `keydown`, nor through a modifier of the dialect, nor through a shortcut without a command key. It also hears no tap there, and no place of the pointer. All it can hear is that the pointer is over the element, as in a browser.
+   - A native toolkit does not do this by itself. A key goes through every view around the web view. SwiftUI also tells `onContinuousHover` the place of the pointer over it, and on an iPhone, a `simultaneousGesture` around it the place of each finger.
+7. **Dialogs:** The client shows `alert()`, `confirm()` and `prompt()` of a website, as all three browsers do for a frame.
+   - The dialog MUST name the host of the website that asks, however many own sites the app has. For a frame without an origin of its own (`sandbox`), it names the host of the website around it. Otherwise the user could take it for a question of the app, such as one for a password.
+   - They wait in the queue of §9.2, but behind every dialog of the page. The rules there count for them, too. From the second dialog of a website on, the user can block all others of this website. That does not block those of the page.
+   - If the website goes, or if another page covers it, the client MUST take its dialogs away and answer as if the user had cancelled. So no script waits for ever.
+8. **What Is Different From a Browser:**
+   - If a server wants a name and a password (`401`), nobody asks the user for it. The website shows what the server has sent with it.
+   - If the web view tells its app nothing about `beforeunload`, the website does not ask before the user leaves it.
+   - Nothing lands on the disk. A download does not start, and the console says that.
+   - The user can only choose files for `<input type="file">` if the app has the capability `fyre.filePicker`, as for a page.
+   - If the web view has no setting for sounds, a client MAY hold back every film and sound until the user does something in the website, so also a film without sound.
+   - "Back" leads to the page before, and not back inside of the website, as in every app. A dialect can have a gesture for the way back inside.
 
 ### 8.3 Reference Client Capability Support Matrix
 
