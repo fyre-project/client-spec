@@ -40,7 +40,7 @@ The key words `MUST`, `MUST NOT`, `REQUIRED`, `SHALL`, `SHALL NOT`, `SHOULD`, `S
    - [2.3 Live Runtime Environment Synchronization](#23-live-runtime-environment-synchronization)
 3. [Boot-Time Crane Registration & Custom Element Protocol](#3-boot-time-crane-registration--custom-element-protocol)
    - [3.1 Process, Browser & Dialect Boot Sequence](#31-process-browser--dialect-boot-sequence)
-   - [3.2 Content-Type Classification & Case-Preserving VML Parsing in Crane](#32-content-type-classification--case-preserving-vml-parsing-in-crane)
+   - [3.2 Content-Type Classification & VML Parsing in Crane](#32-content-type-classification--vml-parsing-in-crane)
    - [3.3 Dialect-Scoped `CustomElementRegistry` Semantics](#33-dialect-scoped-customelementregistry-semantics)
    - [3.4 Normative `DialectManifest` Schema, C ABI & `FYRE_WIRE_V2` Binary Format](#34-normative-dialectmanifest-schema-c-abi--fyre_wire_v2-binary-format)
    - [3.5 Boot-Time Immutability vs. Runtime Capability Availability](#35-boot-time-immutability-vs-runtime-capability-availability)
@@ -284,7 +284,7 @@ sequenceDiagram
 3. **Step 6 (Sites & Environment):** Before navigation, the client MUST give the engine the list of the app's own sites (§9.1) and the default `ClientProfile`.
 4. **Step 7–16 (Tab Creation, Commit & Geometry):** Once the tab navigates, Crane uses the registered `DialectManifest` to construct custom elements during parsing, emits the initial `RenderCommit`, and receives measured frames back via `GeometrySnapshot`. The client gets no event for steps 9 to 13. If no page comes, it gets `CRANE_EVENT_NAVIGATION_FAILURE` and `CRANE_EVENT_NAVIGATION_ABORTED` in place of steps 14 and 15.
 
-### 3.2 Content-Type Classification & Case-Preserving VML Parsing in Crane
+### 3.2 Content-Type Classification & VML Parsing in Crane
 
 In standard HTML navigation (`src/html/navigation/document_type.zig`), Crane implements HTML Standard §7.4.6 `DocumentClass` classification over the computed MIME essence (`essence()`):
 
@@ -299,11 +299,11 @@ In standard HTML navigation (`src/html/navigation/document_type.zig`), Crane imp
 Without dialect registration, `text/swiftui+vml` or `text/jetpack+vml` would fall through to `.external`! Therefore, a VML-enabled Crane Browser MUST extend document classification as follows:
 
 1. **VML Document Classification:** When a `DialectManifest` has been registered on the Browser for `<dialect>`, `document_type.classifyWith` MUST classify any response whose MIME essence equals `text/<dialect>+vml` or the legacy alias `application/<dialect>+vml` (or matches `manifest.content_type`) as a **VML document class** (`.vml` bound to `<dialect>`), NEVER `.external` and NEVER `.html`.
-2. **Case-Preserving VML Tree Builder:** A `.vml` document MUST dispatch through Crane's case-preserving VML parsing pipeline configured with:
-   - Default VML namespace `https://fyre.dev/vml` (VML §3.2) when the root `<vml>` element names no other.
+2. **A Parser for VML:** VML is a variant of SGML with rules of its own. A `.vml` document MUST go through a parser that follows them ([VML, Sections 2, 3 and 9](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#9-vml-core-document-grammar-ebnf)), with:
+   - The namespace `https://fyre.dev/vml` (VML §3.2) for every element. The page does not have to declare it.
    - Exact case preservation for all element local names (`<VStack>`, `<NavigationStack>`, `<LazyColumn>`, `<Button>`, `<Link>`) and all attribute local names (`systemName`, `isOn`, `cornerRadius`).
    - Strict VML §2.3 parser security: permit at most ONE leading subset-free `<!doctype <dialect>+vml>` or `<!doctype vml>` preamble, and reject DTD internal/external subsets (`[...]`, `SYSTEM`, `PUBLIC`), `<!ENTITY>`, `<!ATTLIST>`, `<!ELEMENT>`, and `<!NOTATION>`.
-   - Scripting enabled (`Options.scripting = true`) so `<script>` elements inside `<head>` and `<body>` prepare and execute per standard web semantics.
+   - Scripting enabled (`Options.scripting = true`), so `<script>` elements inside `<head>` and `<body>` prepare and execute per standard web semantics.
 3. **Every Other Type:** In a Fyre app, none of them makes a document. Such an answer is a file or a failure (§9.6).
 
 #### Normative Case-Sensitivity Rule for Reserved Envelope Tags

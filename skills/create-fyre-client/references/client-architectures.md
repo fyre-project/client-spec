@@ -52,7 +52,7 @@ The Fyre clients prove distinct Conformance Classes (`SPEC.md` §1.2) and implem
 
 ## 6. Rust Terminal UI (`fyre-ratatui` — Rust / Ratatui + Crossterm)
 - **Conformance Classes & Targets:** TUI / Terminal (`terminal` — truecolor, narrow split panes `< 90` cols, SSH 256-color, monochrome).
-- **Layer 1 Bridge:** Shared **`fyre-bridge-rs`** over static `libcrane_mock.a` (zero crates for markup or styles).
+- **Layer 1 Bridge:** Shared **`fyre-bridge-rs`** over static `libcrane_mock.a` (no crates for markup or styles).
 - **Layer 2 Runtime Patterns:**
   - Immediate-mode frame renderer mapping PascalCase VML nodes (`VStack`, `HStack`, `Card`, `Text`, `Button`, `TextInput`, `Checkbox`, `RadioItem`, `Slider`, `Stepper`, `Tabs`, `Table`, `Canvas`, `Sparkline`, `BarChart`, `Gauge`) directly into Ratatui `Rect`s & `Widget`s with 10k-row virtualized list/table support.
   - Terminal-specific `Accept` & `@media` parameters: `cols`, `rows`, `color-depth=truecolor|256|ansi16|mono`, `unicode`, `mouse`.
