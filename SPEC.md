@@ -438,7 +438,7 @@ ElementDefinitionSpec :=
 
 StateAttribute :=
   u8      state  // 0=disabled, 1=required, 2=multiline, 3=checked, 4=selected, 5=multiple, 6=read_only, 7=placeholder,
-                 // 8=day_only, 9=time_only, 10=opaque
+                 // 8=day_only, 9=time_only, 10=opaque, 11=seconds
   str     name   // The attribute; empty if the element is always in this state
   opt_str value  // The value that means it
 ```
@@ -447,7 +447,7 @@ StateAttribute :=
 
 **How a Value Is Written:** The `ControlState` always has what the user sees, and always writes it in the same way. So a `<WebForm>` sends exactly that (§4.5). A client writes its edits in the same way.
 
-- **A date** is `2026-12-24T18:30`, in the time zone of the user (`tz` in the profile), without seconds. If the control is `day_only`, it is `2026-12-24`, and if it is `time_only`, `18:30`. In an attribute, a date without a time zone means that of the user, too. The engine converts one with a time zone, such as `2026-12-24T17:30:00Z`. A day without a time means midnight. A time without a day is only right if the control is `time_only`. When `tz` changes, a value stays as it is.
+- **A date** is `2026-12-24T18:30`, in the time zone of the user (`tz` in the profile), without seconds. If the control is `day_only`, it is `2026-12-24`, and if it is `time_only`, `18:30`, or `18:30:15` if it also has `seconds`. Then the seconds are always there, as in `18:30:00`, and they count for the range, too. Parts of a second are dropped. In an attribute, a date without a time zone means that of the user, too. The engine converts one with a time zone, such as `2026-12-24T17:30:00Z`. A day without a time means midnight. A time without a day is only right if the control is `time_only`. When `tz` changes, a value stays as it is.
 - **A number or a date outside of its range** is moved to the nearest end. Of several days, those outside are left out. If the lowest value is above the highest one, the engine swaps them, and sends a warning (see below).
 - **A color** is written as in HTML: `#1a2b3c`, or `color(srgb 1 0.501961 0 / 0.4)` if it is translucent. Each of the four numbers is rounded to a multiple of 1/255, and has at most six digits after the point. The engine writes it like that. A client can send any color of CSS.
 
@@ -459,6 +459,7 @@ StateAttribute :=
 
 - **`multiline`** says that a text can have several lines: a `<TextEditor>` always, and a `<TextField>` with `axis="vertical"`.
 - **`day_only` and `time_only`** say that a control only shows a day, or only a time: a `<DatePicker>` with `displayedComponents="date"` or `"hourAndMinute"`. The client lists every way of writing it that it reads itself, such as `date` and `.date`.
+- **`seconds`** says that a control that is `time_only` also shows seconds: a `<DatePicker>` with `displayedComponents="hourMinuteAndSecond"` on Apple Watch. So the client names both states for this value. For any other control, it means nothing. A client whose toolkit shows no seconds does not name it.
 - **`opaque`** says that a color cannot be translucent: a `<ColorPicker>` with `supportsOpacity="false"`. The engine then writes every color as an opaque one.
 
 **Links:** `link_attributes` lists the attributes that hold the address of a link, such as `destination` and `href` of a `<Link>`. The first one that is not blank counts. `link_opens` says how the next page comes: in place, as a push, or in the browser. §9.1 says what the engine does with a link. An element with `link_opens = 1` is a link without any address, too. Then only a script of the page knows where it leads, for example that of `<NavigationLink value="5">`.
@@ -745,7 +746,7 @@ The comparison ignores the case of ASCII letters. The default name of a modifier
 | `5` | `CRANE_EVENT_NAVIGATION_FAILURE` | `u64 tab_id`, `str url`, `str message`, `opt_i32 status_code`, `bool is_offline` (§9.1) |
 | `6` | `CRANE_EVENT_CONNECTION_STATE` | `u8 tag (0=launch,1=connecting,2=connected,3=disconnected(opt_str),4=error(NavigationFailure))` |
 | `7` | `CRANE_EVENT_FONT_FACE` | `u64 tab_id`, `u64 node_id`, `str family`, `u16 weight`, `u8 style (0=normal,1=italic,2=oblique)`, `u8 display (0=auto,1=block,2=swap,3=fallback,4=optional)`, `opt_str src_url`, `opt_bytes font_bytes` *(raw SFNT binary bytes — NEVER base64 or UTF-8 string)*. `node_id` is the `<FontFace>`, or `0` for `@font-face`. `src_url` is the full address, or null if there is none or it is not valid. `family` is empty if the page has written none. Without one of the two, the client sends `error` to the element. The event comes after the commit that adds the element, and after each one that changes its `family`, `src`, `weight`, `fontStyle` or `display` (see below) |
-| `8` | `CRANE_EVENT_OPEN_URL` | `u64 tab_id`, `str url`, `u8 target (0=browser,1=new window)`, `bool has_user_activation`, `opt_str window_name`: the name of the window, or null if the address always gets a new one (§9.1) |
+| `8` | `CRANE_EVENT_OPEN_URL` | `u64 tab_id`, `str url`, `u8 target (0=browser,1=new window)`, `bool has_user_activation`, `opt_str window_name`: the name of the window, or null if the address always gets a new one (§9.1), `str window_features`: the third argument of `window.open`, or an empty text (§9.1) |
 | `9` | `CRANE_EVENT_CALL` | `Call` (§7.4) |
 | `10` | `CRANE_EVENT_MEASURE` | `u64 tab_id`, `u8 mode (0=stop,1=once,2=until stopped)` (§3.6) |
 | `11` | `CRANE_EVENT_REQUEST_CANCELLED` | `u64 tab_id`, `u8 kind (0=dialog,1=call)`, `u64 id` (§7.4, §9.2) |
@@ -954,7 +955,7 @@ The manifest says it (§3.4). For the algorithms of the standard, that means:
 | `form_role = 2` and `checked` | An `input` with `type="checkbox"` |
 | `form_role = 2` and `selection` or `multi_date` | A `select`. The values in the `ControlState` are its selected options. They are sent in the order of the rows: the engine looks for each one in the `tag` and the `id` of the elements inside, and in the text of an element without a `tag`. One that it does not find comes at the end. A disabled row is not sent, as a disabled `option` in HTML |
 | `form_role = 2` and `numeric` | An `input` with `type="range"` |
-| `form_role = 2` and `date` | An `input` with `type="datetime-local"`, `"date"` if it is `day_only`, or `"time"` if it is `time_only` |
+| `form_role = 2` and `date` | An `input` with `type="datetime-local"`, `"date"` if it is `day_only`, or `"time"` if it is `time_only`, with `step="1"` if it also has `seconds` |
 | `form_role = 2` and `color` | An `input` with `type="color"` and `alpha` |
 | `form_role = 3` | A `button`. But without `type="submit"` or `type="reset"`, it has `type="button"`, and not `submit` as in HTML |
 | `form_role = 2` and `files`. Also `form_role = 0`, or `3` with `type="button"`, and one of `file_modifiers` in the `style` attribute | An `input` with `type="file"` |
@@ -1552,6 +1553,7 @@ Every `FyreTabSession` owns a `NavigationCoordinator` synchronized with Crane's 
    - A dialect whose toolkit has only one control for links uses it for both, with `link_opens = 0`: an own site navigates the tab, and another site opens in the browser.
    - `has_user_activation` says that the user has just tapped or pressed a key (the transient activation of the HTML Standard, which a redirect keeps). A tap counts for five seconds, and the first address of a tab has none. If a server leads to the address, the moment counts when the navigation began, however long the user or the server has needed since. So a payment page also opens if the server is slow. `retry(tabID, true)` counts like a tap for this, because the user has pressed "Retry", and `retry(tabID, false)` does not. The event uses up the tap, as `window.open()` does in a browser. So one tap is only good for one website, one window, one file (§9.6), or one of the calls that use it up (§8.2). If `has_user_activation` is false, the client MUST NOT open anything and emits `FYRE-NAV-004`. So `click()` of a script on a `<Link>` opens nothing, unless the user has just tapped. An address that the app itself opens never needs a tap: the client checks whether it is one of the own sites before it asks the engine, and opens every other one in the browser at once. So a page cannot open the browser by itself.
    - **Names of windows:** `window_name` is the `target` of a form, or the one of `window.open`. If a window that this app has opened with this name is still there, the client MUST show the address in it and bring it to the front. Otherwise, it opens a window and remembers the name. `print` and `Print` are two names. `window_name` is null for `_blank`, or if the script has named no window: then each address gets a new one. It is also null for the browser.
+   - **How a new window looks:** `window_features` is the third argument of `window.open` as the script has written it, such as `width=400,height=600`, and an empty text without one. The engine MUST NOT change it, and the client MUST pass it on to the app. The app decides what it means, because a window belongs to the app. A window that is there already stays as it is, as in a browser.
    - **While a page still loads,** an address that its script opens takes the place of the page in the history (`presentation_hint = 2`), unless the user has just tapped on this page (HTML, 7.2.4). So "back" never leads to a page that only passes the user on.
    - **The fragment after a redirect:** If the new address has none, that of the address before it stays, as in a browser. `/comments#new` becomes `/article#new` if the server answers with `Location: /article`.
    - If the tab has shown no document yet, the client also shows the `error` screen (§9.3). This happens when the first address of the app redirects to a site that is not on the list. A retry opens the address that the app asked for, not the one it was led to.

@@ -112,7 +112,7 @@ Always encode and decode `SubtreeNode` using an explicit heap stack so **2,000-d
 - `5 (NAVIGATION_FAILURE)` → `u64 tab_id`, `str url`, `str message`, `opt_i32 status_code`, `bool is_offline`
 - `6 (CONNECTION_STATE)` → `u8 tag (0=launch,1=connecting,2=connected,3=disconnected(opt_str),4=error(NavigationFailure))`
 - `7 (FONT_FACE)` → `u64 tab_id`, `u64 node_id`, `str family`, `u16 weight`, `u8 style (0..2)`, `u8 display (0..4)`, `opt_str src_url`, `opt_bytes font_bytes` *(raw SFNT binary bytes — NEVER base64 or UTF-8 string; `node_id` identifies originating `<FontFace>` element for `load`/`error` events, `0` for CSS `@font-face`)*
-- `8 (OPEN_URL)` → `u64 tab_id`, `str url`, `u8 target (0=browser,1=new window)`, `bool has_user_activation`
+- `8 (OPEN_URL)` → `u64 tab_id`, `str url`, `u8 target (0=browser,1=new window)`, `bool has_user_activation`, `opt_str window_name`, `str window_features`
 - `9 (CALL)` → `u64 id`, `u64 tab_id`, `u64 node_id`, `str origin`, `str url`, `bool has_user_activation`, `str target`, `str method`, `str argument_json` — answered with `respond_call`: `u8 tag` (`0` = `str json`, `1` = `str name`, `str message`, `2` = `bytes data`)
 - `10 (MEASURE)` → `u64 tab_id`, `u8 mode (0=stop,1=once,2=until stopped)`
 - `11 (REQUEST_CANCELLED)` → `u64 tab_id`, `u8 kind (0=dialog,1=call)`, `u64 id`
