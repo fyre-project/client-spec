@@ -15,7 +15,7 @@ A **Fyre Native Client** is a thin, idiomatic native UI rendering runtime that c
 Whereas [VML](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md) defines the document markup and [VSS](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md) defines the stylesheet cascade, **this specification defines the complete engineering contract of the native client itself**:
 
 1. How a client boots, registers its truthful native UI vocabulary as first-class **Custom Elements** in Crane (frozen at `engine.start()` via `DialectManifest`), and negotiates device profiles over RFC 9110 `Accept`.
-2. How the `fyre-bridge` layer exchanges strictly **unidirectional** atomic `RenderCommit` batches (downward), DOM `FyreInputEvent`s (`0..6`, upward — two-way client-side data binding is **FORBIDDEN**), and live `GeometrySnapshot` measurements over `FYRE_WIRE_V2` with zero-unwind FFI safety, non-blocking UI threads, deterministic resource hygiene, and in-place incremental widget reconciliation with `edit_revision` editing preservation.
+2. How the `fyre-bridge` layer exchanges strictly **unidirectional** atomic `RenderCommit` batches (downward), DOM `FyreInputEvent`s (`0..7`, upward — two-way client-side data binding is **FORBIDDEN**), and live `GeometrySnapshot` measurements over `FYRE_WIRE_V2` with zero-unwind FFI safety, non-blocking UI threads, deterministic resource hygiene, and in-place incremental widget reconciliation with `edit_revision` editing preservation.
 3. How the client separates engine-owned VML/VSS parsing from truthful native modifier execution (`@supports`), custom view/modifier/function extensibility, and live **privacy-isolated opt-in capability modules** adhering to locked canonical JSON schemas.
 4. How navigation stacks, covered pages, modal dialogs, canonical-origin-partitioned 4-tier `<head>` offline lifecycle templates, pre-decode-bounded media/fonts, 10k-row virtualized collections, native OS/HiDPI display craft, standard WAI-ARIA accessibility, 28-code `FYRE-*` diagnostics, hardened loopback/Bearer/Origin DevTools/MCP, release hardening gates, and multi-frame interactive conformance tests (`fyre-tck`) + the 16-route showcase guarantee uniform quality across every platform family from Apple Vision Pro to embedded kiosks and monochrome SSH terminals.
 
@@ -171,7 +171,7 @@ Because Fyre spans every native UI ecosystem from spatial headsets to headless S
 3. **Mandatory Cross-Class Core (NEVER Skippable):** Every conformant client — regardless of Conformance Class — MUST implement:
    - Single-token dialect normalization (§2)
    - Boot-time frozen `DialectManifest` registration (9 exact lowercase reserved envelope tags) & exact case-preserving tag lookup (§3)
-   - Strictly **unidirectional data flow** (one-way downward `RenderCommit` & `attr()` reads; upward DOM events only — two-way client-side data binding is **FORBIDDEN**), all 14 `RenderOp`s, all 7 `FyreInputEvent`s (`0..6`), all 8 `ControlState` schemas, atomic commit sequencing, iterative 2,000-depth stack safety, commit-wide 500k-node / pre-allocation / strict-UTF-8 wire decoding, in-place incremental widget reconciliation with `edit_revision` cursor/IME preservation, durable unidirectional property sync, zero-unwind FFI safety, and non-blocking UI threads (§4)
+   - Strictly **unidirectional data flow** (one-way downward `RenderCommit` & `attr()` reads; upward DOM events only — two-way client-side data binding is **FORBIDDEN**), all 14 `RenderOp`s, all 8 `FyreInputEvent`s (`0..7`), all 9 `ControlState` schemas, atomic commit sequencing, iterative 2,000-depth stack safety, commit-wide 500k-node / pre-allocation / strict-UTF-8 wire decoding, in-place incremental widget reconciliation with `edit_revision` cursor/IME preservation, durable unidirectional property sync, zero-unwind FFI safety, and non-blocking UI threads (§4)
    - `<WebForm>`, and what a client does for a form (§4.5)
    - `SafeAttributes` sanitization (`FYRE-ATTR-001`, including strict per-context URL allowlists & `<Link>` validation) and view fault isolation (`FYRE-VIEW-001`) (§5)
    - Bounded, LRU-cached native `ModifierParser` + truthful lock-free `@supports` probe callback (§6)
@@ -344,8 +344,8 @@ To unify native UI elements with Crane's real Custom Element & `ElementInternals
 | `tag_name` | `CustomElementDefinition.name` & `local_name` (exact case) | O(1) exact lookup during the parse & `createElement`; O(1) case-insensitive typo index (`FYRE-TAG-002`) |
 | `observed_attributes[]` | `CustomElementDefinition.observed_attributes` + `attributeChangedCallback` | Decides for which attributes the element's `attributeChangedCallback` runs in the page. `RenderOp.SetAttribute` (`3`) and `RemoveAttribute` (`4`) are sent for **every** attribute that changes, because `attr()` can name any of them |
 | `form_role` (`0..3`), `form_role_attributes[]` | `VMLFormElement` for a form; `CustomElementDefinition.form_associated` + `dom.form_controls` for a control and a button | Says what the element is in a form (§4.5): what is sent and checked, and which properties and methods a script finds |
-| `control_state_schema` (`0..8`) | Control truth codec bound to `ElementInternals` submission/form state | Synchronizes typed `ControlState` (`none`, `text`, `checked`, `selection`, `numeric`, `date`, `multi_date`, `color`, `files`) via `RenderOp.SetControlState` (`6`) & `InputEvent.EditControl` (`1`). `files` has no `ControlState` (§3.4) |
-| `value_attributes[]`, `presence_attributes[]`, `default_value`, `value_is_secret`, `min_attributes[]`, `max_attributes[]`, `step_attributes[]` | The attributes behind the control truth | Fill `SubtreeNode.control_state`, and lead to `RenderOp.SetControlState` (`6`) when the page changes one of them |
+| `control_state_schema` (`0..9`) | Control truth codec bound to `ElementInternals` submission/form state | Synchronizes typed `ControlState` (`none`, `text`, `checked`, `selection`, `numeric`, `date`, `multi_date`, `color`, `files`, `json`) via `RenderOp.SetControlState` (`6`) & `InputEvent.EditControl` (`1`). `files` has no `ControlState` (§3.4) |
+| `value_alias`, `value_attributes[]`, `presence_attributes[]`, `default_value`, `value_is_secret`, `sends_each_member`, `min_attributes[]`, `max_attributes[]`, `step_attributes[]` | The attributes behind the control truth | Fill `SubtreeNode.control_state`, and lead to `RenderOp.SetControlState` (`6`) when the page changes one of them |
 | `default_aria_role` | `ElementInternals` default role (`dom.element_references.installInternalsAria`) + `CustomStateSet` (`:state(...)`) | Sets internal default ARIA role without mutating author `role="..."` content attribute; exposes `:state(...)` custom states to VSS selectors |
 | `template_slots[]` | Slot descriptor table on `VMLElement` definition | Enables `::slot(<name>)` VSS selector targeting (VSS §5.2) and missing-slot diagnostics (`FYRE-TAG-003`) |
 | `context_specific_modifiers` | VSS §11 dialect hint flag | Signals elements (e.g., SwiftUI `<Text>`, `<Image>`, `Shape`) requiring context-specific modifier partitioning ahead of generic view modifiers |
@@ -363,10 +363,12 @@ To unify native UI elements with Crane's real Custom Element & `ElementInternals
 #define CRANE_WIRE_KIND_DIALECT_MANIFEST 6u
 #define CRANE_QUERY_DIALECT_MANIFEST     14u
 
-/* Register or atomically replace the active DialectManifest (FYRE_WIRE_V2). */
+/* Register or atomically replace the active DialectManifest (FYRE_WIRE_V2). out_err, which can be NULL, says which element
+ * is wrong and why, in words for the author of an app. */
 crane_mock_status crane_mock_host_register_dialect_manifest(
     crane_mock_host_t *host,
-    crane_bytes_t manifest_wire
+    crane_bytes_t manifest_wire,
+    crane_owned_bytes_t *out_err
 );
 
 /* Query the currently active DialectManifest as FYRE_WIRE_V2 bytes. */
@@ -413,11 +415,13 @@ ElementDefinitionSpec :=
   str_list                  observed_attributes        // Observed attribute names
   u8                        form_role                  // What it is in a form: 0=none, 1=form, 2=control, 3=button (§4.5)
   str_list                  form_role_attributes       // It only has this role with one of these attributes; empty if it always has it (see below)
-  u8                        control_state_schema       // 0=none..7=color, 8=files (ControlStateSchema)
-  str_list                  value_attributes           // Attributes that hold the value (see below); empty for schema 0
+  u8                        control_state_schema       // 0=none..7=color, 8=files, 9=json (ControlStateSchema)
+  str                       value_alias                // The other word of a form control for `value`; empty if none (see below)
+  str_list                  value_attributes           // Attributes of an element with a state that is no form control; else empty
   str_list                  presence_attributes        // Those of them that only have to be there to mean true (see below)
-  opt_str                   default_value              // The value without any of them, as the first one would write it, or "now" (see below)
+  opt_str                   default_value              // The value without its attributes, as `value` would write it, or "now" (see below)
   bool                      value_is_secret            // The value is a password
+  bool                      sends_each_member          // Only json: a form sends a field for each member (§4.5)
   str_list                  min_attributes             // Attributes that hold the lowest value (see below)
   str_list                  max_attributes             // Attributes that hold the highest value
   str_list                  step_attributes            // Attributes that hold the distance between two values
@@ -443,15 +447,18 @@ StateAttribute :=
   opt_str value  // The value that means it
 ```
 
-**Where the Value Is:** The engine knows no element by its name. `value_attributes` lists the attributes that hold the value of a control, for example `value` and `text`, or `IsChecked`. The first one that the element has counts. The engine reads the `ControlState` from it in the form of `control_state_schema`, and writes no attribute itself. A boolean has to say `true` or `false` (VML 3.4), unless `presence_attributes` names the attribute, such as `checked`: then it only has to be there. `True` and `False` count, too. A selection and several dates can be a JSON list of texts. An empty selection selects nothing, unless an element inside has `tag=""`. Then it selects that one. A color is one that CSS knows. `min_attributes`, `max_attributes` and `step_attributes` do the same for the range of a number or a date, for example `min`, or `Minimum`. A page script finds the value in the property of the first one. If `value_is_secret` is true, or the element has `hidden`, no style, selector or developer tool sees its `value_attributes` ([VSS, Section 8.3](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md#83-attr-dom-attribute-substitution-vss-core)).
+**Where the Value Is:** The engine knows no element by its name. A form control (`form_role = 2`) has its value in the attribute `value`, and then in `value_alias`, such as `isOn` or `selection` ([VML, Section 6.2](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#62-form-controls--single-source-of-truth)). If an element has both, `value` counts. So a control declares no `value_attributes` and no `presence_attributes`. A script finds the value in the property `value`, and in one with the name of the alias. Any other element with a state, such as a `<TabView>` or a `<DisclosureGroup>`, lists its attributes in `value_attributes`. The first one that the element has counts, and a script finds the value in the property of the first one.
+
+The engine reads the `ControlState` from the attribute in the form of `control_state_schema`, and writes no attribute itself. A boolean has to say `true` or `false` (VML 3.4). An empty text counts as `true`, as an attribute without a value does, and `True` and `False` count, too. `presence_attributes` names those of the `value_attributes` that only have to be there to mean true. A selection and several dates can be a JSON list of texts. An empty selection selects nothing, unless an element inside has `tag=""`. Then it selects that one. A color is one that CSS knows. JSON is nested no more than 64 deep, and an empty text and `null` are no value. `min_attributes`, `max_attributes` and `step_attributes` say where the range of a number or a date is, for example `min`, or `Minimum`. If `value_is_secret` is true, or the element has `hidden`, no style, selector or developer tool sees the attributes of its value ([VSS, Section 8.3](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md#83-attr-dom-attribute-substitution-vss-core)).
 
 **How a Value Is Written:** The `ControlState` always has what the user sees, and always writes it in the same way. So a `<WebForm>` sends exactly that (§4.5). A client writes its edits in the same way.
 
 - **A date** is `2026-12-24T18:30`, in the time zone of the user (`tz` in the profile), without seconds. If the control is `day_only`, it is `2026-12-24`, and if it is `time_only`, `18:30`, or `18:30:15` if it also has `seconds`. Then the seconds are always there, as in `18:30:00`, and they count for the range, too. Parts of a second are dropped. In an attribute, a date without a time zone means that of the user, too. The engine converts one with a time zone, such as `2026-12-24T17:30:00Z`. A day without a time means midnight. A time without a day is only right if the control is `time_only`. When `tz` changes, a value stays as it is.
 - **A number or a date outside of its range** is moved to the nearest end. Of several days, those outside are left out. If the lowest value is above the highest one, the engine swaps them, and sends a warning (see below).
 - **A color** is written as in HTML: `#1a2b3c`, or `color(srgb 1 0.501961 0 / 0.4)` if it is translucent. Each of the four numbers is rounded to a multiple of 1/255, and has at most six digits after the point. The engine writes it like that. A client can send any color of CSS.
+- **JSON** is written without spaces. Its numbers stay as they are written, and of a member that is there twice, the last one counts. A control without a value has an empty text.
 
-**A Control Without a Value:** `default_value` counts if the element has none of its `value_attributes`, so a `<Section>` without `isExpanded` is open. A `<DatePicker>` and a `<ColorPicker>` cannot be empty, so they need a default: `#000000` for a color, as in HTML, and `now` for a date, which is the moment when the element came into the page. Without a default, the value is empty or false, and a number is the lowest of its range, or 0. What the page sets always counts. If it takes the attribute away, the default counts again, unless the user or a script has set another value since.
+**A Control Without a Value:** `default_value` counts if the element has none of the attributes of its value, so a `<Section>` without `isExpanded` is open. A `<DatePicker>` and a `<ColorPicker>` cannot be empty, so they need a default: `#000000` for a color, as in HTML, and `now` for a date, which is the moment when the element came into the page. Without a default, the value is empty or false, and a number is the lowest of its range, or 0. What the page sets always counts. If it takes the attribute away, the default counts again, unless the user or a script has set another value since.
 
 **A Value That Cannot Be Read:** A wrong boolean, number, date or color, such as `isOn="yes"` or `min="NaN"`, counts as missing. Of several dates, only the wrong ones are left out. The engine sends a warning with `CRANE_EVENT_CONSOLE`. It names the element with its `id`, the attribute, the value and what counts instead. It comes once for each value of an element, and not again with a full copy. It MUST NOT show the value if `value_is_secret` is true or the element has `hidden`. After 100 warnings on one page, a last one says that there are more. The client does not report these values itself.
 
@@ -481,9 +488,10 @@ StateAttribute :=
 | Condition | Returned Status Code | Notes |
 |---|---|---|
 | `host == NULL` or invalid byte slice | `CRANE_MOCK_ERR_INVALID_ARGUMENT (1)` | Guard check before decode |
-| Bad magic (`!= 0x46595202`), truncated payload (`UnexpectedEof`), invalid `form_role` (`> 3`) or `control_state_schema` (`> 8`), or length `> MAX_LIST_ITEMS` / `MAX_STRING_BYTES` | `CRANE_MOCK_ERR_PARSE_FAILED (4)` | Wire decode error; zero leaked memory |
+| Bad magic (`!= 0x46595202`), truncated payload (`UnexpectedEof`), invalid `form_role` (`> 3`) or `control_state_schema` (`> 9`), or length `> MAX_LIST_ITEMS` / `MAX_STRING_BYTES` | `CRANE_MOCK_ERR_PARSE_FAILED (4)` | Wire decode error; zero leaked memory |
 | Empty/whitespace-only `dialect`, or control chars (`< 0x20` or `0x7F`) in `dialect` | `CRANE_MOCK_ERR_INVALID_ARGUMENT (1)` | Semantic manifest validation failure |
 | Any `tag_name` is empty, begins with an ASCII digit (`0`–`9`), contains whitespace/control chars (`<= 0x20` or `0x7F`), or matches any of the **9** exact lowercase `RESERVED_ENVELOPE_TAGS` (`vml`, `head`, `body`, `title`, `meta`, `link`, `script`, `style`, `template`) | `CRANE_MOCK_ERR_INVALID_ARGUMENT (1)` | Exact case-sensitive match (`std.mem.eql`); PascalCase `<Link>` / `<Title>` / `<Template>` MUST pass; emit `FYRE-TAG-004` |
+| A form control with `value_attributes` or `presence_attributes`, or with `value` as its `value_alias`. A `value_alias` for an element that is no form control. `sends_each_member` without a form control of the schema `json` | `CRANE_MOCK_ERR_INVALID_ARGUMENT (1)` | `out_err` names the element and says why |
 | More than 8 `prepared_modifiers` | `CRANE_MOCK_ERR_INVALID_ARGUMENT (1)` | A node has one bit for each |
 | Allocation failure | `CRANE_MOCK_ERR_OUT_OF_MEMORY (3)` | Previous manifest remains active |
 | Host already shut down | `CRANE_MOCK_ERR_SHUTDOWN (6)` | No state mutation |
@@ -618,7 +626,7 @@ LifecycleTemplate :=                // A screen from the <head> (§9.3)
 - **`NodeKind` (`u8`):** `0 = document` · `1 = element` · `2 = text` · `3 = comment` · `4 = document_type` · `5 = document_fragment` · `6 = template`
 - **`InteractionStates` (`u32` bitmask):** `0x01 = hover` · `0x02 = active` · `0x04 = focus` · `0x08 = focus_visible` · `0x10 = disabled` · `0x20 = checked`
 
-#### All 8 Normative `ControlState` Schemas (`tag: u8`)
+#### All 9 Normative `ControlState` Schemas (`tag: u8`)
 
 | Tag | Schema | Wire Fields | Representative Native Controls |
 |---|---|---|---|
@@ -630,8 +638,11 @@ LifecycleTemplate :=                // A screen from the <head> (§9.3)
 | `5` | `date` | `str iso8601` | `<DatePicker>` |
 | `6` | `multi_date` | `str_list iso8601_values` | `<MultiDatePicker>` |
 | `7` | `color` | `str css_value` | `<ColorPicker>` |
+| `8` | `json` | `str text` | A control of an app with a value of its own, such as a price range |
 
-**One Source for the Value:** A control with a `ControlState` takes its value only from there. The client does not read its `value_attributes` (§3.4). When the page changes one of them, or the property of the same name, the engine changes the `ControlState` and sends `set_control_state` with `acknowledged_edit_revision = 0`.
+The numbers from `0` to `7` are those of `control_state_schema`. There, `8` is `files`, which has no `ControlState`, and `json` is `9`.
+
+**One Source for the Value:** A control with a `ControlState` takes its value only from there. The client does not read the attributes of its value (§3.4). When the page changes one of them, or the property of the same name, the engine changes the `ControlState` and sends `set_control_state` with `acknowledged_edit_revision = 0`.
 
 #### `RenderCommit`
 
@@ -670,9 +681,9 @@ If `animation` is present, the client applies the whole commit inside that anima
 
 A commit is applied as a whole or not at all. If an operation names a node that the client does not have, a parent that cannot hold it, a previous sibling that is not a child of that parent, or an index outside of `style_table`, the client MUST leave its tree as it was, emit `FYRE-BRIDGE-001`, and ask for a fresh copy (§4.4). It does the same with a commit that it cannot decode.
 
-#### All 7 Normative `FyreInputEvent` Payloads (`tag: u8`, `0..6` ONLY)
+#### All 8 Normative `FyreInputEvent` Payloads (`tag: u8`, `0..7` ONLY)
 
-Two-way client-side attribute mutation events are **removed and FORBIDDEN**; decoders MUST reject any `InputEvent` with `tag >= 7` as `CRANE_MOCK_ERR_PARSE_FAILED`.
+Two-way client-side attribute mutation events are **removed and FORBIDDEN**; decoders MUST reject any `InputEvent` with `tag >= 8` as `CRANE_MOCK_ERR_PARSE_FAILED`.
 
 | Tag | Variant | Wire Fields | When Dispatched |
 |---|---|---|---|
@@ -683,6 +694,7 @@ Two-way client-side attribute mutation events are **removed and FORBIDDEN**; dec
 | `4` | `focus` | `opt_u64 node_id` | Native focus moved to `node_id` (or blurred when `null`) |
 | `5` | `hover` | `u64 node_id`, `bool is_hovering` | Pointer entered / exited node hit area |
 | `6` | `custom_event` | `u64 node_id`, `str name`, `opt_str detail_json`, `bool is_from_user` | Everything else: `submit`, `dismiss`, `refresh`, `load`, `error`, and the events that a modifier or a custom view names. `is_from_user` says that a tap, a gesture or a key has caused it, right now |
+| `7` | `set_validity` | `u64 node_id`, `opt_str message` | The view of a form control knows that what the user has entered is wrong, and why, as with `setValidity()` in a browser, or with `null` that nothing is. The message is in the language of the user. A form treats the control as one with `setCustomValidity()`. The message goes when the page, a script or a reset changes the value, so the view says it again. It counts for nothing while the control is `disabled`, or `readonly` where that turns its check off ([VML, Section 6.5](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#65-forms)) |
 
 #### What Each User Action Sends
 
@@ -960,11 +972,12 @@ The manifest says it (§3.4). For the algorithms of the standard, that means:
 |---|---|
 | `form_role = 1` | A `form` |
 | `form_role = 2` and the schema `text` | An `input` with the `type` that the element has. With `value_is_secret`, one with `type="password"`. If it is `multiline`, a `textarea` |
-| `form_role = 2` and `checked` | An `input` with `type="checkbox"` |
+| `form_role = 2` and `checked` | An `input` with `type="checkbox"` and the value `true`. The value says whether it is on, so it names no other |
 | `form_role = 2` and `selection` or `multi_date` | A `select`. The values in the `ControlState` are its selected options. They are sent in the order of the rows: the engine looks for each one in the `tag` and the `id` of the elements inside, and in the text of an element without a `tag`. One that it does not find comes at the end. A disabled row is not sent, as a disabled `option` in HTML |
 | `form_role = 2` and `numeric` | An `input` with `type="range"` |
 | `form_role = 2` and `date` | An `input` with `type="datetime-local"`, `"date"` if it is `day_only`, or `"time"` if it is `time_only`, with `step="1"` if it also has `seconds` |
 | `form_role = 2` and `color` | An `input` with `type="color"` and `alpha` |
+| `form_role = 2` and `json` | A form-associated custom element whose submission value is the JSON. With `sends_each_member`, it is one with a `FormData` of the members, under the names of [VML, Section 6.5](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#65-forms). `required` is wrong without a value |
 | `form_role = 3` | A `button`. But without `type="submit"` or `type="reset"`, it has `type="button"`, and not `submit` as in HTML |
 | `form_role = 2` and `files`. Also `form_role = 0`, or `3` with `type="button"`, and one of `file_modifiers` in the `style` attribute | An `input` with `type="file"` |
 | `disabled` on any element (§3.4) | A `fieldset` with `disabled` around everything in it |
@@ -1158,7 +1171,7 @@ Native UI toolkits frequently assert, trap, or exhibit undefined layout behavior
 What a user types into a `<SecureField>` stays between the field, the script of the page, and the server that a form sends it to:
 
 1. It travels only in the `ControlState` of `edit_control` and `set_control_state`. As in a browser, it never becomes the `value` attribute.
-2. The client and the engine MUST leave it out of diagnostics, logs, the DevTools, the MCP server and saved state. A tree that they show to somebody has `•••` in its place, whatever its length. The same holds for a `nonce`, for the `content` of a `<meta>`, and for the `value_attributes` (§3.4) of an element with the `hidden` attribute.
+2. The client and the engine MUST leave it out of diagnostics, logs, the DevTools, the MCP server and saved state. A tree that they show to somebody has `•••` in its place, whatever its length. The same holds for a `nonce`, for the `content` of a `<meta>`, and for the attributes of the value (§3.4) of an element with the `hidden` attribute.
 3. Neither `attr()` nor a selector sees it ([VSS, Section 8.3](https://github.com/fyre-project/vss-spec/blob/main/SPEC.md#83-attr-dom-attribute-substitution-vss-core)).
 4. The client lets go of the text when another page covers the page (§9.1), and when the field goes. The covered page shows as many dots as before. After "back", the field has the text that the engine sends.
 5. A form with `get` writes it into the address, as in HTML. Whenever the engine tells the client this address, it MUST leave out the query: in navigation events, in `reset_document`, in failures, in calls and with files. So the password is in no history, no log and no saved window, and it goes to no other device. The engine MUST NOT write the whole address or the answer to a disk, either, except a file for the user (§9.6). Only the browser gets the whole address, if the form goes to another website.
@@ -1244,6 +1257,7 @@ Every client MUST allow host applications to register custom native UI views on 
 2. **Fault Isolation (`FYRE-VIEW-001`):** Throwing/panicking view builders MUST be caught at the node boundary and isolated (`FYRE-VIEW-001`).
 3. **Pre-Boot Override:** Re-registering an existing tag name before `start()` replaces the active builder (latest wins), allowing applications to override built-in views cleanly before the dialect manifest is frozen at boot.
 4. **Read Only:** A custom view reads its element, and the client MUST NOT offer it a way to change one. What the user does goes to the page as an event or as an edit of a control (§7.4), and the page decides what is different then.
+5. **Form Controls:** An application registers a form control with the type of its value and its alias of `value`, or none, and gets all that a control of the client has ([VML, Section 6.2](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#62-form-controls--single-source-of-truth)). The client registers its own controls with the same public function, so it has no private way. The view gets the value in a type of the toolkit, or in one of the application, and tells a new one with one call, never with a binding that writes into the page. It can say that the value is wrong (`set_validity`). `readonly` does for each type what VML says ([Section 6.5](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#65-forms)), in a control of the application as in one of the client: the user cannot change a text, a date or a value of the application's own, and can still change the others.
 
 #### Verified Cross-Language Reference Signatures
 
@@ -2107,7 +2121,7 @@ Every conformant Fyre client MUST ship an automated test suite covering all **11
 > [!IMPORTANT]
 > **Prohibition of Hollow Conformance Tests:** Tests that only assert `node_count > 0`, `pixels > 1000` (or non-blank pixel counts), hidden/internal controller fields, or a single `reconcile()` pass are strictly **FORBIDDEN** as conformance evidence. Every client MUST prove real multi-frame interactive widget mutation, preserved native widget identity, non-zero rendered geometry bounds, and dual-theme visual fidelity (Category 11).
 
-1. **`FYRE_WIRE_V2` & Bridge Parity (`fyre-tck` Golden Vectors):** Round-trip tests for magic bytes `02 52 59 46` (`0x46595202`), all 14 `RenderOp`s (including `SetControlState.acknowledged_edit_revision`), all 8 `ControlState`s (including UTF-16 code-unit `selection_start`/`selection_end`), all **7 `InputEvent`s (`0..6`; asserting `tag = 7` is rejected!)** with `edit_revision`, `Key` bitmask (`1|2|4|8|16`), and `IME` `phase = 3 (cancel)`, all 21 Host Events (including `CRANE_EVENT_FONT_FACE` `node_id` + raw `opt_bytes`), a commit with an `animation` and with lifecycle templates in `reset_document`, every record of §4.2, physical `CSSEnv` (`top`/`right`/`bottom`/`left`/`keyboard_height`), `UInt64.max` node IDs, IEEE-754 floats, strict UTF-8 rejection on `str` fields, pre-allocation remaining-byte bounds checks, commit-wide `<= 500,000` node budget, exact-consumption trailing-byte rejection, `GeometrySnapshot` hit-testing, and RFC 9110 `Accept` parse/format (confirming `color-scheme` always resolves to concrete `light` or `dark` and canonical 19 `target` tokens).
+1. **`FYRE_WIRE_V2` & Bridge Parity (`fyre-tck` Golden Vectors):** Round-trip tests for magic bytes `02 52 59 46` (`0x46595202`), all 14 `RenderOp`s (including `SetControlState.acknowledged_edit_revision`), all 9 `ControlState`s (including UTF-16 code-unit `selection_start`/`selection_end`), all **7 `InputEvent`s (`0..6`; asserting `tag = 7` is rejected!)** with `edit_revision`, `Key` bitmask (`1|2|4|8|16`), and `IME` `phase = 3 (cancel)`, all 21 Host Events (including `CRANE_EVENT_FONT_FACE` `node_id` + raw `opt_bytes`), a commit with an `animation` and with lifecycle templates in `reset_document`, every record of §4.2, physical `CSSEnv` (`top`/`right`/`bottom`/`left`/`keyboard_height`), `UInt64.max` node IDs, IEEE-754 floats, strict UTF-8 rejection on `str` fields, pre-allocation remaining-byte bounds checks, commit-wide `<= 500,000` node budget, exact-consumption trailing-byte rejection, `GeometrySnapshot` hit-testing, and RFC 9110 `Accept` parse/format (confirming `color-scheme` always resolves to concrete `light` or `dark` and canonical 19 `target` tokens).
 2. **`DialectManifest` Boot Registration, Case Sensitivity & 1:1 Manifest Truth:** Round-trip `registerDialectManifest` + `CRANE_QUERY_DIALECT_MANIFEST (14)` + `crane_wire_to_json (6)`; verify pre-start custom views, modifiers, and native functions are frozen at `engine.start()` while runtime capability availability/permissions remain dynamically observable; verify rejection of all **9 exact lowercase reserved envelope tags** (`vml`, `head`, `body`, `title`, `meta`, `link`, `script`, `style`, `template`) via case-sensitive `std.mem.eql` with `CRANE_MOCK_ERR_INVALID_ARGUMENT` + `FYRE-TAG-004`; acceptance of PascalCase `<Link>`, `<Title>`, `<Template>`; exact case lookup vs. O(1) case-insensitive suggestion (`FYRE-TAG-002`); manifest-driven control state and `form_role`; and **1:1 truth parity** confirming every advertised element, modifier, and capability genuinely renders/executes on the native toolkit (zero stubs, zero parser↔renderer key drift, zero ghost modifiers — §3.4 & §6.4).
 3. **Calls From a Page (Canonical JSON Schemas):** End-to-end tests exercising `crane_mock_host_emit_call` and `crane_mock_host_respond_call` through the host C ABI / JNI, verifying that a site that is not one of the app's own and a missing tap are refused, exact canonical dot-separated capability IDs (`fyre.clipboard`, `fyre.filePicker`, `fyre.files`, `fyre.share`, `fyre.haptics`, `fyre.geolocation`, `fyre.motion`, `fyre.notifications`), exact §8.2 JSON schemas, rejection of forbidden `fyre.filePicker` `"list"` methods, rejection of `file://` URLs in `fyre.share`, zero hardcoded fake geolocation/motion readings, live OS/terminal I/O wiring, non-blocking execution off the UI thread, and unregistered capability/function error handling.
 4. **2,000-Depth Iterative Stack Safety, DAG Rejection & Repair:** Verify that a missing commit, a commit that cannot be decoded and one that names an unknown node each leave the tree as it was and lead to exactly one `requestResync`, and that the copy is accepted with any newer number (§4.4). Construct, wire-encode, wire-decode, apply (`ResetDocument`), copy, and teardown a **2,000-deep** chain without stack overflow; verify intra-subtree duplicate IDs and shared-reference binary DAGs are rejected cleanly (`FYRE-BRIDGE-001`) in O(N).
