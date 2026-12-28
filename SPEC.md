@@ -645,7 +645,7 @@ The numbers are those of `control_state_schema`.
 
 **One Source for the Value:** A control with a `ControlState` takes its value only from there. The client does not read the attributes of its value (§3.4). When the page changes one of them, or the property of the same name, the engine changes the `ControlState` and sends `set_control_state` with `acknowledged_edit_revision = 0`.
 
-**Files:** The value of a control for files is the list of the `id`s of its files. The engine sends it with `set_control_state` whenever the list changes: when the user has chosen files, when a script sets `files`, and when a form is reset. A page that is built again has none, and its `ControlState` says so. The control shows the files that the client has for these `id`s, and no others. An `edit_control` changes nothing about them.
+**Files:** The value of a control for files is the list of the `id`s of its files. The engine sends it with `set_control_state` whenever the list changes: when the user has chosen files, when a script sets `files`, and when a form is reset. A page that is built again has none, and its `ControlState` says so. A view that shows the files of its control shows those that the client has for these `id`s, and no others. The dialog of a `<PhotosPicker>` still selects what `selection` names (§8.2). An `edit_control` changes nothing about the files.
 
 #### `RenderCommit`
 
