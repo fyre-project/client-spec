@@ -14,7 +14,7 @@ The Fyre clients prove distinct Conformance Classes (`SPEC.md` §1.2) and implem
   - `CoreText` runtime web font registration (`FyreFontRegistry`, `CRANE_EVENT_FONT_FACE` raw binary `font_bytes`, 16 MiB cap, `FYRE-FONT-002` on WOFF/WOFF2) + `FyreImageLoader` (pre-decode `4096×4096` cap), both with files from `load_resource`.
   - Vision Pro spatial scenes (`<RealityView>`, `<Model3D>`, `.glassEffect()`), Apple TV 10-foot focus cards, Apple Watch compact vertical pages.
 - **Layer 3 Privacy-Isolated Opt-In Modules:** `FyreLocation` (`CoreLocation`), `FyreMotion` (`CoreMotion`), `FyreNotifications` (`UserNotifications`) — verified via `otool -L` Release linkage audit + `PrivacyInfo.xcprivacy`.
-- **Layer 4 Showcase & Tooling:** 16 routes (`/counter`..`/benchmark`), 3-tab syntax-highlighted Source Inspector + Copy button, `Example/FyreStarter`, `scripts/sync-crane-mock.sh` (`../../crane-mock/dist` + `SHA256SUMS`), `scripts/run-showcase.sh`, `scripts/benchmark.sh`.
+- **Layer 4 Showcase & Tooling:** a realistic app in place of a gallery (`showcase-matrix.md`), 3-tab syntax-highlighted Source Inspector + Copy button, `Example/FyreStarter`, `scripts/sync-crane-mock.sh` (`../../crane-mock/dist` + `SHA256SUMS`), `scripts/run-showcase.sh`, `scripts/benchmark.sh`.
 
 ## 2. Android Multi-Device (`fyre-jetpack` — Kotlin / Jetpack Compose)
 - **Conformance Classes & Targets:** GUI Mobile/Desktop, Spatial/XR, TV, Wearable — `android`, `android-tv`, `wear-os`, `android-xr`.
@@ -26,7 +26,7 @@ The Fyre clients prove distinct Conformance Classes (`SPEC.md` §1.2) and implem
   - Coroutine-driven declarative motion (`<AnimatedBox>`, `<KeyframeAnimator>`, `<PhaseAnimator>`, `<AnimatedCounter>`, `<AnimatedVisibility>`, `<Crossfade>`).
   - Separate Wear OS module (`:app-wear`) + Leanback TV launcher activity & `320×180` TV banner.
 - **Layer 3 Privacy-Isolated Opt-In Modules:** `:fyre-location`, `:fyre-motion`, `:fyre-notifications` — verified via `aapt2 dump permissions` Release audit so core AAR/starter APK merges zero dangerous permissions.
-- **Layer 4 Showcase & Tooling:** 16 routes, 3-tab syntax-highlighted Source Inspector + Copy button, `Example/FyreStarter`, `scripts/sync-crane-mock.sh`, `scripts/run-showcase.sh`, `scripts/benchmark.sh`.
+- **Layer 4 Showcase & Tooling:** a realistic app in place of a gallery (`showcase-matrix.md`), 3-tab syntax-highlighted Source Inspector + Copy button, `Example/FyreStarter`, `scripts/sync-crane-mock.sh`, `scripts/run-showcase.sh`, `scripts/benchmark.sh`.
 
 ## 3. Linux / Cross-Platform Desktop (`fyre-qt` — C++20 / Qt 6 Quick QML)
 - **Conformance Classes & Targets:** GUI Desktop / Embedded — `omarchy` (Hyprland + Quickshell), `linux` (KDE Plasma 6, GNOME/Wayland), `macos`, `windows`.
@@ -37,7 +37,7 @@ The Fyre clients prove distinct Conformance Classes (`SPEC.md` §1.2) and implem
   - `FyreElementRegistry`, `FyreWindowCoordinator`, `QFontDatabase` remote fonts, `QImageReader::size()` pre-decode-capped async media, and debug-only loopback/Bearer/Origin DevTools/MCP server.
   - Headless `--screenshot --route /path --theme <name> --out file.png` CLI mode for automated visual verification.
 - **Layer 3 Privacy-Isolated Opt-In Modules:** `fyre-location`, `fyre-motion`, `fyre-notifications` as independent CMake targets never linked by `fyre-qt`.
-- **Layer 4 Showcase & Tooling:** 16 routes (`/counter`, `/desktop-native`, `/vss`, ... `/benchmark`), 3-tab syntax-highlighted Source Inspector + Copy button, `Example/FyreStarter`, `scripts/sync-crane-mock.sh`, `scripts/run-showcase.sh`, `scripts/benchmark.sh`.
+- **Layer 4 Showcase & Tooling:** a realistic app in place of a gallery (`showcase-matrix.md`), 3-tab syntax-highlighted Source Inspector + Copy button, `Example/FyreStarter`, `scripts/sync-crane-mock.sh`, `scripts/run-showcase.sh`, `scripts/benchmark.sh`.
 
 ## 4. Rust Desktop GUI Clients (`fyre-gtk`, `fyre-iced`, `fyre-gpui` — Rust + `fyre-bridge-rs`)
 - **`fyre-gtk` (GTK 4 + Libadwaita):** Retained GTK 4 widget tree keyed by `FyreNodeID` (in-place reconciliation, deterministic `CssProvider` eviction outside render passes, XDG portal capabilities, Wayland/GNOME/Omarchy desktop chrome).
@@ -58,7 +58,7 @@ The Fyre clients prove distinct Conformance Classes (`SPEC.md` §1.2) and implem
   - Terminal-specific `Accept` & `@media` parameters: `cols`, `rows`, `color-depth=truecolor|256|ansi16|mono`, `unicode`, `mouse`.
   - Panic + `Result` fault isolation (`std::panic::catch_unwind` -> `FYRE-VIEW-001`), `SafeAttributes` (`FYRE-ATTR-001`), context-restricted custom modifiers (`FYRE-MOD-003`), live terminal escape capabilities (OSC 52 clipboard, BEL haptics, OSC 9/99 notifications, interactive TUI `pick` modal — `"list"` forbidden), half-block `▀`/`▄` truecolor images + ASCII fallback, and hardened loopback/Bearer/Origin DevTools/MCP server.
   - Adaptive shell: full sidebar at `>= 90` cols, compact top navigation strip at `< 90` cols, full SGR mouse click + scroll wheel hit-testing.
-- **Layer 4 Showcase & Tooling:** 16 routes (`/counter`, `/terminal-native`, `/vss`, ... `/benchmark`), 3-tab syntax-highlighted Source Inspector + Copy button, `examples/fyre_starter.rs`, `scripts/sync-crane-mock.sh`, `scripts/run-showcase.sh`, `scripts/benchmark.sh`.
+- **Layer 4 Showcase & Tooling:** a realistic app in place of a gallery (`showcase-matrix.md`), 3-tab syntax-highlighted Source Inspector + Copy button, `examples/fyre_starter.rs`, `scripts/sync-crane-mock.sh`, `scripts/run-showcase.sh`, `scripts/benchmark.sh`.
 
 ## 7. Go Terminal UI (`fyre-bubbletea` — Go / Bubble Tea v2 + Lip Gloss v2)
 - **Conformance Classes & Targets:** TUI / Terminal (`terminal` — truecolor, narrow panes, SSH 256-color, monochrome).
@@ -67,7 +67,7 @@ The Fyre clients prove distinct Conformance Classes (`SPEC.md` §1.2) and implem
   - Elm-architecture `Model`/`Update`/`View` loop (`charm.land/bubbletea/v2`) with `MouseModeCellMotion` and exact 1-cell-accurate `HitRect` registry + live `GeometrySnapshot` cell updates + 10k-row virtualized lists/tables.
   - Boot-frozen `DialectManifest` registration, `RegisterElement` / `RegisterModifier` / `RegisterFunction` / `RegisterCapability` (OSC 52 clipboard, BEL haptics, OSC 9/99 notifications, interactive TUI `pick` file selector), covered pages that send nothing (`FYRE-EVT-002`; the last 16), canonical-origin SHA-256 Tier-2 lifecycle disk cache, and hardened loopback/Bearer/Origin DevTools + MCP JSON-RPC server.
   - Strictly `-race` clean under `go test -race ./...`.
-- **Layer 4 Showcase & Tooling:** 16 routes (`/counter`, `/terminal-native`, `/vss`, ... `/benchmark`), 3-tab syntax-highlighted Source Inspector + Copy button, `examples/fyre-starter`, `scripts/sync-crane-mock.sh`, `scripts/run-showcase.sh`, `scripts/benchmark.sh`.
+- **Layer 4 Showcase & Tooling:** a realistic app in place of a gallery (`showcase-matrix.md`), 3-tab syntax-highlighted Source Inspector + Copy button, `examples/fyre-starter`, `scripts/sync-crane-mock.sh`, `scripts/run-showcase.sh`, `scripts/benchmark.sh`.
 
 ---
 

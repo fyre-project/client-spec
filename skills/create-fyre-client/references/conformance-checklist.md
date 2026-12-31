@@ -43,7 +43,8 @@ Run every check below before declaring a new Fyre client complete. Section numbe
 > [!IMPORTANT]
 > **Hollow conformance tests are FORBIDDEN.** Tests that only assert `node_count > 0`, `pixels > 1000`, hidden/internal controller fields, or a single `reconcile()` pass DO NOT satisfy conformance.
 
-- [ ] **16-Route Zero-Diagnostic Showcase Sweep:** All 16 canonical showcase routes load, render real frames, and switch cleanly with **0 unexpected `FYRE-*` warnings or errors** (excluding intentional triggers on `/resiliency`).
+- [ ] **Zero-Diagnostic Showcase Sweep:** Every screen of the showcase app loads, renders real frames in each look, and switches cleanly with **0 `FYRE-*` warnings or errors**. Faults on purpose (unknown tags, malformed modifiers, a view that throws) belong in the conformance suite, not in the app.
+- [ ] **Real Taps:** A test presses every tab, look and main button of the showcase as a user does, on each form factor. A call to `activate` proves nothing about a button that is covered or blank.
 - [ ] **Real UI Activation & Rendered Widget Mutation:** Simulate real UI clicks/activations and assert the **rendered native widget text/state** mutated (not hidden controller fields).
 - [ ] **Multi-Character Typing, `edit_revision` Cursor/IME & Native Widget Identity:** Simulate multi-character typing (with Backspace, Enter, mid-text UTF-16 cursor positioning, active IME composition `start`/`update`/`end`/`cancel`, and host `SetControlState` echoes with `acknowledged_edit_revision` matching/stale/`0` override) and assert exact rendered widget text, preserved UTF-16 cursor/IME composition on acknowledged echoes, immediate rollback on `acknowledged_edit_revision == 0`, and **exact preserved native widget identity** across incremental commits (zero full-tree teardown on keystrokes/hover/focus, zero `navigate()`/`ResetDocument` on form edits, zero `N×` key bubbling).
 - [ ] **Scroll, Tabs, Unidirectional Modal Reopen, Lifecycle & Live Resize Geometry:**
@@ -52,7 +53,7 @@ Run every check below before declaring a new Fyre client complete. Section numbe
   - Strictly unidirectional modal/sheet/dialog **open (`RenderCommit`) → `Escape`/dismiss (upward `dismiss`/`close` DOM event, zero client DOM writeback) → commit → reopen** works repeatedly without bricking downward bindings.
   - Lifecycle overlays (`launch`, `connecting`, `disconnected`, `error`) render real canonical-origin `<head>` VML templates and recover cleanly via `retry`/`reload`/`back`.
   - Live window resize updates `GeometrySnapshot` with **non-zero finite width/height bounds** (`width > 0 && height > 0`) for mounted interactive controls without clobbering user theme.
-- [ ] `/device-native` (or `/desktop-native` / `/terminal-native`) updates dynamically from real RFC 9110 `Accept` negotiation across every supported device family / preset; `/vss` renders external `text/<dialect>+vss` + `@import /styles/tokens.vss` + inline `<style>`.
+- [ ] The screens of the showcase follow the real RFC 9110 `Accept` negotiation on every supported device family, and all looks use the same VML with other `text/<dialect>+vss` sheets and shared `/styles/tokens.vss`.
 - [ ] `--route /path` launches directly into any route via `./scripts/run-showcase.sh`, and `./scripts/benchmark.sh` runs cleanly in Release mode.
 - [ ] **Dual-Theme Visual Verification:** Inspect real running windows / captured screenshots or frames in **BOTH Light and Dark themes** with eyes for clipping, WCAG AA contrast, crisp HiDPI vector typography, and true monospace Source Inspector rendering.
 

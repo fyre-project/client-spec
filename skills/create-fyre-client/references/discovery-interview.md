@@ -24,7 +24,7 @@ Ask these in **short, focused batches** (1–3 questions per turn, never all at 
      - Desktop/Windowed: desktop, laptop/touch, tiling WM (Hyprland/Sway/Omarchy), compact/narrow pane
      - Living Room / Spatial / Embedded: 10-foot TV, XR/VR headset, embedded kiosk/touchscreen
      - Terminal: truecolor desktop terminal, SSH 256-color, monochrome/dumb terminal
-   - What device-specific views should `/device-native` (or `/desktop-native` / `/terminal-native`) showcase for each form factor?
+   - Which realistic app should the showcase be (Slate, adapted to this toolkit, or another one), and which of its screens differ on each form factor?
    - Are any primitives genuinely absent under the **Unsupported-Feature Skip Rule** (`SPEC.md` §1.3) — e.g., remote fonts on TUI, haptics on desktop, or multi-window on TV/watch?
 5. **Input Modalities & Desktop/Display Craft (`SPEC.md` §10.5):**
    - Which input methods are first-class? (mouse click + hover + native mouse-wheel/trackpad scrolling, touch + swipe gestures, keyboard `Tab`/arrow/shortcut focus, D-pad/remote focus ring, rotary crown, gamepad, stylus, or spatial gaze/pinch).
@@ -51,4 +51,4 @@ Ask these in **short, focused batches** (1–3 questions per turn, never all at 
 
 ## Blueprint Sign-Off
 
-Before writing code, summarize the answers into a concise 1-screen **Client Blueprint** (dialect, Conformance Class, language, canonical target tokens & explicit skips, `Accept` params, modifier syntax & VSS §11 rules, strictly unidirectional data flow, incremental reconciliation & durable downward sync strategy, desktop/HiDPI craft plan, `crane-mock` / shared bridge & FFI safety strategy, Layer-3 opt-in capability modules & locked §8.2 schemas, 16 showcase routes, starter app, 11-category `fyre-tck` multi-frame conformance plan, and release/DevTools hardening gates) and confirm with the user.
+Before writing code, summarize the answers into a concise 1-screen **Client Blueprint** (dialect, Conformance Class, language, canonical target tokens & explicit skips, `Accept` params, modifier syntax & VSS §11 rules, strictly unidirectional data flow, incremental reconciliation & durable downward sync strategy, desktop/HiDPI craft plan, `crane-mock` / shared bridge & FFI safety strategy, Layer-3 opt-in capability modules & locked §8.2 schemas, the showcase app and its screens, starter app, 11-category `fyre-tck` multi-frame conformance plan, and release/DevTools hardening gates) and confirm with the user.
